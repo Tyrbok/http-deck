@@ -12,6 +12,12 @@
     "path": "images/http-deck-cover.png",
     "alt": "HTTP Deck beside a simplified HTTP request and response preview on a dark gradient."
   },
+  "screenshots": [
+    {
+      "path": "images/tests-and-console.png",
+      "alt": "HTTP Deck shows a request script, one passing test, and the echoed demo message in Tests & Console."
+    }
+  ],
   "main": "src/worker.ts",
   "engines": {
     "orca": ">=1.4.274"

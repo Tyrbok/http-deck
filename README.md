@@ -8,7 +8,7 @@ HTTP Client es un visor de solo lectura; edita el archivo desde **Source**. Abri
 
 ## Capturas
 
-La ficha del Marketplace usará una captura de **Tests & Console** una vez revisada en una instalación limpia con datos ficticios.
+![HTTP Deck muestra un test aprobado y un mensaje de demostración en Tests & Console.](images/tests-and-console.png)
 
 ## Funciones
 
