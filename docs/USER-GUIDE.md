@@ -1,34 +1,40 @@
-# Guía de uso
+# User guide
 
-HTTP Deck ofrece **HTTP Client**, para revisar y ejecutar peticiones, y **Source**, para editar el `.http`. Abrir, editar, guardar, seleccionar tarjetas, restaurar resultados o recargar entornos no envía peticiones ni ejecuta scripts.
+Use **HTTP Client** to review and run requests, and **Source** to edit the `.http` file. Opening, editing, saving, selecting cards, restoring results, or reloading environments does not send requests or run scripts.
 
-## Peticiones y respuestas
+## Requests and responses
 
-Separa peticiones con `###` y pulsa **Run** en la tarjeta deseada. Solo se ejecuta una petición por editor; cambiar de selección, entorno, documento o cerrar la vista cancela o invalida el trabajo anterior.
+Separate requests with `###`, then click **Run** on the card you want to send. Each editor runs one request at a time. Changing the selection, environment, or document, or closing the view, cancels or invalidates the previous work.
 
-Cada tarjeta conserva su último resultado en memoria. Un clic fuera de Run, Intro o Espacio lo recupera sin repetir HTTP. Verde indica 2xx, ámbar 3xx y rojo otros estados o errores. Las redirecciones no se siguen automáticamente.
+Each card keeps its latest result in memory. Click the card outside **Run**, or focus the card and press Enter or Space, to restore the result without sending another request. Green indicates 2xx, amber 3xx, and red other statuses or errors. Redirects are not followed automatically.
 
-**Request** muestra la petición resuelta capturada al ejecutar, como texto literal. No incluye cabeceras añadidas por el transporte, no se reconstruye con variables nuevas y puede contener credenciales. **Copy** copia solo el cuerpo recibido; **Wrap lines** cambia su presentación.
+**Request** shows the request captured at run time as literal text. It does not include headers added by the transport or rebuild the capture when variables change. The capture can contain credentials. In **Response**, the copy button copies only the received body, and **Wrap lines** changes how it is displayed.
 
-## Historial persistente
+## Persistent History
 
-Abre **History** para consultar peticiones ejecutadas anteriormente. Solo se añade una entrada después de un **Run** explícito que recibe una respuesta HTTP y supera la comprobación del workspace. Se conservan respuestas HTTP 2xx, 3xx, 4xx y 5xx, incluidas las que el transporte marcó como truncadas. No se guardan Runs que usan un pre-script, validaciones fallidas, errores de red sin respuesta, cancelaciones ni timeouts. Un fallo al guardar no cambia la respuesta que ya aparece en la tarjeta ni vuelve a enviar la petición.
+Open **History** to inspect saved runs. An entry is added only after an explicit **Run** receives an HTTP response and passes the workspace check. History can keep 2xx, 3xx, 4xx, and 5xx responses, including truncated previews. Runs with pre-request scripts, runs marked `@no-log`, validation failures, network errors without a response, cancellations, and timeouts are not saved. A save failure does not change the result on the card or resend the request.
 
-Cada ejecución obtiene un ID nuevo, aunque método, URL y contenido se repitan. La lista muestra solo fecha, método, estado y truncamiento; al seleccionar una entrada se carga su captura. **Request** contiene método, URL/query resuelta, cabeceras configuradas por el usuario, cuerpo y, cuando existe, el nombre del entorno. La respuesta conserva estado, duración, cabeceras, cuerpo disponible y marca de truncamiento. Si el handler produce salida, el detalle también contiene sus resultados de tests (incluidos los fallidos o pendientes) y líneas de consola. Todo se muestra como texto literal; consultar History no envía HTTP, no ejecuta handlers y no modifica el `.http`. El código de los handlers nunca se guarda ni se vuelve a ejecutar al consultar.
+Each saved run gets a new ID, even if the method, URL, and content are identical. The list shows only the date, method, status, and whether the response was truncated. Select an entry to load its capture:
 
-El historial es **común a los editores del mismo workspace y raíz local verificados**, pero está aislado de otros workspaces y worktrees. No se asocia a un archivo: mover, renombrar, editar o borrar bloques no reasigna ni elimina entradas. No se reconstruyen respuestas por tarjeta desde History. Las respuestas de tarjeta siguen siendo independientes y temporales en la sesión del editor.
+- **Request**: method, resolved URL and query, configured headers, body, and environment name if available.
+- **Response**: status, duration, headers, available body, and truncation flag.
+- **Tests & Console**: saved handler test results, including failures and tests that did not run, and console lines.
 
-El historial caduca a los **30 días desde la ejecución** y tiene un máximo de **50 entradas por workspace**, además de topes de bytes, entradas y workspaces. No se recortan silenciosamente capturas que no quepan; el resultado inmediato permanece disponible y se muestra un aviso. Si no cabe añadir la salida del handler, la captura HTTP puede seguir en History sin esos tests/logs y se muestra un aviso. **Clear History** pide confirmación y elimina solo el historial persistente del workspace activo; no afecta a otros workspaces, la preferencia de entorno, los globals ni las respuestas de las tarjetas.
+Everything is rendered as literal text. Viewing History does not send HTTP, run handlers, or modify the `.http` file. Handler code is never saved in History.
 
-### Privacidad
+History is **shared by editors with the same verified workspace and local root** and isolated from other workspaces and worktrees. Entries are not tied to a file. Moving, renaming, editing, or deleting request blocks does not reassign or remove entries. History does not restore card responses; those remain separate and temporary.
 
-History guarda la captura que HTTP Deck conoce, incluidos los tests y logs del handler cuando los hay. Puede contener tokens, cookies, secretos en URL, cabeceras o cuerpo, texto sensible y datos personales. Se almacena en `orca.storage`; Orca no documenta que ese almacenamiento esté cifrado. El usuario autorizó explícitamente esta captura local para HTTP Deck. Usa `# @no-log` o `// @no-log` como comentario inicial del bloque **antes de ejecutar** para excluir la ejecución completa de esa petición, incluidos tests/logs, del History persistente. La anotación no es retroactiva ni borra entradas previas; un Run excluido conserva su respuesta y salida de handler solo durante la sesión.
+Entries expire **30 days after the run**. History keeps up to **50 entries per workspace**, subject to other limits on bytes, entries, and workspaces. If a capture does not fit, the card keeps its immediate result and shows a warning rather than silently trimming it. If handler output does not fit, the HTTP capture can remain in History without the tests or logs, and the editor shows a warning. **Clear History** asks for confirmation and clears persistent history only for the active workspace. It does not affect other workspaces, the environment preference, globals, or card responses.
 
-Los datos ya guardados por versiones anteriores en el almacén legado de respuestas no se borran por editar un archivo; mantienen su política previa de caducidad de 30 días.
+### Privacy
 
-## Variables y entornos
+History can contain tokens, cookies, secrets in URLs, headers, or bodies, sensitive test and log output, and personal data. It uses `orca.storage`, which Orca does not document as encrypted. Add `# @no-log` or `// @no-log` as a leading comment in the request block **before clicking Run** to exclude the entire run, including handler tests and logs. It does not remove older entries. An excluded run keeps its response and handler output only for the session.
 
-El worker descubre `http-client.env.json` y `http-client.private.env.json` dentro del workspace local activo. Sin directiva, busca únicamente en la raíz. Como solución **temporal y opcional**, puedes declarar dónde está el `.http`, con una ruta relativa a esa raíz:
+Editing a file does not delete records from the legacy response store. Those records retain their original 30-day expiration policy.
+
+## Variables and environments
+
+The worker looks for `http-client.env.json` and `http-client.private.env.json` inside the active local workspace. By default, it searches only the root. As an **optional, temporary** workaround, you can declare the `.http` location with a path relative to that root:
 
 ```http
 # @http-file examples/requests.http
@@ -37,32 +43,32 @@ El worker descubre `http-client.env.json` y `http-client.private.env.json` dentr
 GET https://example.com
 ```
 
-También admite `// @http-file examples/requests.http`. Debe aparecer una sola vez en el preámbulo, antes de la primera petición o `###`. La ruta es literal, usa `/`, termina en `.http` y su carpeta debe existir. No admite rutas absolutas, `..` ni variables `{{…}}`. Una directiva inválida o una ubicación inaccesible produce error; no se sustituye silenciosamente por la raíz.
+`// @http-file examples/requests.http` also works. Use the directive at most once in the preamble, before the first request or `###`. The path is literal, uses `/`, ends in `.http`, and must name an existing directory as its parent. Absolute paths, `..`, and `{{…}}` variables are not supported. An invalid directive or inaccessible location is an error; HTTP Deck does not fall back to the root.
 
-Con la directiva, busca los dos JSON en la carpeta declarada y después en cada padre hasta la raíz, sin salir del proyecto ni explorar carpetas hermanas. Para cada entorno toma la definición pública y privada más cercana; pueden proceder de carpetas distintas y el privado tiene prioridad. No combina recursivamente todas las definiciones públicas. Nunca lee el `.http` del disco para verificar su identidad.
+With the directive, HTTP Deck searches the declared directory and each parent up to the root. It does not leave the project or search sibling directories. For each environment it uses the nearest public and nearest private definitions, which may come from different directories. Private values take precedence. It does not merge all public definitions recursively or read the `.http` file from disk to establish its identity.
 
-- Elige un entorno en **Environment**. La elección es **común a todos los `.http` del workspace**, tengan o no directiva. **No environment** elimina esa preferencia común y permite usar valores del archivo o variables de sesión.
-- **Reload** relee los JSON sin enviar peticiones, ejecutar scripts ni borrar las variables de sesión.
-- La precedencia de sustitución es: Run (solo con pre-script) > archivo (`@name = value`) > privado > público > globals de respuesta.
-- Las declaraciones del archivo van en el preámbulo. Los JSON de entorno admiten valores de texto, número y booleano.
-- `{{name}}` sustituye valores en URL, cabeceras y cuerpo. Los espacios en la URL resuelta se codifican automáticamente como `%20`, sin duplicar escapes existentes: `@message = Hello from HTTP Deck` funciona sin comillas. Los valores de cabeceras y cuerpo no se codifican; tampoco se escapa JSON automáticamente. Los delimitadores de URL (`?`, `&`, `=`, `#`) conservan su significado; si forman parte de un valor, debes codificarlos. Referencias ausentes, ciclos, protocolos inválidos o saltos de línea en URL/cabeceras impiden enviar.
-- Los valores de entorno solo viven en memoria; no se registran ni se guardan en el almacenamiento del plugin.
+- Choose an environment under **Run with**. The choice is **shared by all `.http` editors in the workspace**, with or without a directive. **No environment** clears the shared preference and still allows file and session variables.
+- **Reload** reads the JSON files again without sending requests, running scripts, or clearing session variables.
+- Substitution precedence: run-local variables (pre-request script only) > file (`@name = value`) > private environment > public environment > response globals.
+- File declarations belong in the preamble. Environment JSON supports strings, numbers, and booleans.
+- `{{name}}` substitutes values in URLs, headers, and bodies. Spaces in resolved URLs become `%20` without double-encoding existing escapes, so `@message = Hello from HTTP Deck` works without quotes. Headers and bodies are not encoded, and JSON is not escaped automatically. URL delimiters (`?`, `&`, `=`, `#`) keep their meaning; encode them yourself if they are part of a value. Missing references, cycles, invalid protocols, or line breaks in URLs or headers prevent sending.
+- Environment definitions stay in memory. They are not logged or persisted as configuration by the plugin.
 
-La elección se guarda en `orca.storage` por workspace y raíz verificados, separada de otros proyectos y worktrees. Se restaura al abrir o recrear el editor, también después de reiniciar el worker/Orca, y se sincroniza con otras vistas abiertas. Solo se guarda el identificador del entorno: nunca sus variables, credenciales, respuestas o scripts. No requiere conocer la ruta del `.http` ni crea archivos de preferencias en el repositorio.
+The selection is saved in `orca.storage` for the verified workspace and root, separate from other projects and worktrees. It is restored when the editor opens, including after a worker or Orca restart, and synchronized with other open views. The preference stores only the environment ID, not variables, credentials, responses, or scripts. It does not need the `.http` path or create preference files in the repository.
 
-Cada documento sigue descubriendo los JSON según sus propias reglas de ubicación. Si el entorno común no aparece entre sus opciones, el selector muestra **Unavailable**, el botón de diagnóstico muestra un aviso y **Run** queda bloqueado. No se elige otro automáticamente ni se borra la preferencia común: puedes cambiarla explícitamente o elegir **No environment**. Los entornos homónimos de distintas carpetas usan sus definiciones más cercanas; compartir la elección no comparte ni mezcla los valores de otros archivos.
+Each document still discovers environment files according to its own location rules. If the shared choice is missing, the selector shows **Unavailable**, the diagnostics button shows a warning, and **Run** is disabled. HTTP Deck does not substitute another environment or erase the shared preference. Choose another option explicitly or select **No environment**. Environments with the same name in different directories use the nearest definitions; sharing the selection does not share or mix their values.
 
-Antes de Run se vuelve a leer la preferencia. Si ha cambiado sin que la vista recibiera la notificación, se actualiza y se pide revisar y pulsar Run de nuevo, sin enviar con una selección antigua. Un fallo al leer o guardar se indica sin exponer errores privados; usa **Reload** para reintentar/restaurar la elección confirmada.
+HTTP Deck reads the preference again before running. If it changed without the view receiving a notification, the editor updates the selection and asks you to review it and click **Run** again. It does not send using the old selection. Read or save failures show a message without disclosing internal errors. Use **Reload** to retry and restore the confirmed selection.
 
-El botón de estado junto a **Environment** abre **Environment setup**. El aviso indica que no se encontraron JSON, hubo un error o el entorno común no está disponible para esa vista. El icono de OK indica que hay archivos cargados y no hay otros problemas, aunque sus objetos estén vacíos y no definan entornos. La modal muestra la directiva (o su ausencia), la raíz verificada, las carpetas consultadas y los JSON encontrados. Al seleccionar un entorno identifica qué archivos aportan sus definiciones; **No environment** no utiliza valores de esos JSON. Incluye las reglas de búsqueda, sin mostrar variables ni credenciales. Se cierra con **Close**, Escape o un clic en el fondo.
+Open **Run with** and choose **Environment details** to view **Environment setup**. A warning means no JSON files were found, a load failed, or the shared environment is unavailable in this view. The non-warning state means files loaded without issues, even if they are empty and define no environments. The dialog shows the directive or its absence, the verified root, the directories searched, the JSON files found, and which files supplied the selected environment. **No environment** uses no values from those files. The dialog explains the search rules without showing variables or credentials. Select **Close**, press Escape, or click outside the dialog to dismiss it.
 
-El tooltip de **Environment** o **Reload** también muestra la raíz y el estado. Los workspaces remotos no están soportados para este descubrimiento.
+The environment controls’ tooltips also show the root and status. Environment discovery does not support remote workspaces.
 
-La directiva es una ubicación declarada, **no una identidad fiable proporcionada por Orca**. Debes actualizarla si mueves el archivo. No activa persistencia de respuestas ni una preferencia distinta por archivo: la elección de entorno pertenece al workspace.
+The directive is a declared location, **not a stable document identity from Orca**. Update it if you move the file. It does not enable per-file response persistence or a per-file environment preference.
 
-## Scripts inline previos
+## Inline pre-request scripts
 
-Un bloque `< {% ... %}` antes de la línea HTTP puede preparar una petición:
+A `< {% ... %}` block before the HTTP request line can prepare a request:
 
 ```http
 < {%
@@ -75,17 +81,17 @@ Content-Type: application/json
 {"message":"{{message}}"}
 ```
 
-Solo **Run** ejecuta el bloque, una vez y antes de un único envío. Abrir, editar, guardar, recargar o seleccionar tarjetas no ejecuta scripts ni HTTP. Se admite como máximo un bloque, después de los comentarios iniciales y antes de la petición; bloques incompletos, duplicados, mal ubicados o introducidos mediante variables invalidan el Run.
+Only **Run** executes the block, once before sending a single request. Opening, editing, saving, reloading, and selecting cards do not run scripts or send HTTP. Use at most one block, after any leading comments and before the request line. Incomplete, duplicate, misplaced, or variable-generated blocks prevent the request from running.
 
-`request.variables.get(name)` y `.set(name, value)` acceden únicamente a variables locales de ese Run: `get` devuelve `null` si aún no se asignó el nombre. `request.environment.get(name)` lee el entorno seleccionado, con prioridad privado sobre público, y devuelve `null` si falta el valor o no hay entorno. Esta API no permite leer valores de archivo o globals, enumerar el entorno ni cambiar directamente URL, cabeceras o cuerpo. Las asignaciones son cadenas literales y se sustituyen como `{{name}}` en la petición; no se expanden dentro del código.
+`request.variables.get(name)` and `.set(name, value)` access only variables local to that run. `get` returns `null` if the name has not been set. `request.environment.get(name)` reads the selected environment, preferring private values over public ones. It returns `null` if the value is missing or no environment is selected. This API cannot read file variables or globals, enumerate the environment, or change the URL, headers, or body directly. Assigned values are literal strings. They are substituted for `{{name}}` in the request, not in the script.
 
-El método y el origen (esquema, host y puerto) deben resolverse antes de ejecutar el script, y el script no puede cambiarlos. La petición efectiva vuelve a validarse en el worker antes del envío. Los Runs con pre-script y la salida de su handler posterior permanecen solo en memoria y no se guardan en **History**. La captura **Request** refleja lo enviado; si cambian el entorno u otras entradas, se marca obsoleta sin reconstruirla ni volver a ejecutar el script.
+The method and origin (scheme, host, and port) must resolve before the script runs and cannot be changed by it. The worker validates the resulting request again before sending. Runs with pre-request scripts and any response handler output stay in memory and are not saved in **History**. **Request** reflects the captured execution: changing the environment or other inputs can mark the result as stale, but does not rebuild the capture or rerun the script.
 
-Para probarlo con datos ficticios y dos Runs aislados, abre [`examples/pre-request-scripts.http`](../examples/pre-request-scripts.http). Solo contacta httpbin.org cuando pulses **Run**.
+Open [`examples/pre-request-scripts.http`](../examples/pre-request-scripts.http) for a fictional demo with two isolated runs. It contacts httpbin.org only when you click **Run**.
 
-## Variables de sesión entre archivos
+## Session variables across files
 
-Después de recibir una respuesta JSON completa, puedes guardar texto mediante un handler:
+After receiving a complete JSON response, you can save a string from a response handler:
 
 ```http
 ### Configuration
@@ -98,47 +104,47 @@ GET https://example.com/config.json
 %}
 ```
 
-En el mismo archivo **o en otro `.http` del mismo workspace**:
+Use it in the same file **or in another `.http` file in the same workspace**:
 
 ```http
 GET {{releasesUrl}}
 ```
 
-Ejecuta primero la configuración y después la petición consumidora. Cada una requiere su propio **Run**. No hace falta añadir comentarios especiales ni escribir las variables en `http-client.env.json`.
+Run the configuration request first, then the request that uses the variable. Each requires its own **Run**. You do not need special comments or entries in `http-client.env.json`.
 
-Los globals pertenecen a la **sesión del worker y al workspace/raíz verificados**, no a un archivo ni a un entorno concreto. Se comparten con otras vistas del mismo workspace y sobreviven a editar Source, cambiar de archivo, elegir otro entorno, Reload o cerrar la vista que los creó. Otros workspaces o worktrees no reciben sus valores. Al reiniciar el worker se vacían; no se reconstruyen desde respuestas guardadas.
+Globals belong to the **worker session and verified workspace and root**, not to an individual file or environment. They are shared with other views of the same workspace and survive Source edits, file or environment changes, **Reload**, and closing the view that set them. Other workspaces and worktrees do not receive them. Restarting the worker clears them; saved responses do not restore them.
 
-Esto sigue el modelo de sesión documentado por [JetBrains para `client.global`](https://www.jetbrains.com/help/idea/http-client-reference.html), sin prometer toda su API. Las notificaciones entre vistas contienen solo metadatos; cada editor verifica el ámbito antes de leer variables y vuelve a leerlas antes de Run para no enviar valores cacheados de una sesión anterior.
+This follows the session model in the [JetBrains `client.global` documentation](https://www.jetbrains.com/help/idea/http-client-reference.html), not its full API. Notifications between views contain metadata only. Each editor verifies the workspace scope before reading globals and reads them again before each run to avoid sending values cached from an earlier session.
 
-### API y errores
+### API and errors
 
-El bloque contiene JavaScript real ejecutado en **QuickJS/WASM**, con un runtime nuevo por ejecución. La API incluye `response.body` (JSON deserializado), `response.status` y `client.global.set(nombre, texto)`. También puedes registrar `client.test(nombre, callback)` síncronos; se ejecutan en orden después del handler. Dentro de cada test, `client.assert(condición, mensaje?)` marca el test como fallido si la condición es falsa. Un fallo de test se muestra aparte del resultado HTTP y no borra la respuesta.
+The block runs JavaScript in **QuickJS/WASM**, with a fresh runtime for each execution. The API includes `response.body` (parsed JSON), `response.status`, and `client.global.set(name, value)`. Register synchronous tests with `client.test(name, callback)`; they run in order after the handler. In a test, `client.assert(condition, message?)` marks the test as failed if the condition is false. A test failure appears separately and does not clear the HTTP result.
 
-`client.log("texto", ...)` y `console.log("texto", ...)` añaden líneas al panel **Tests & Console**. Por seguridad solo se aceptan argumentos string: no se vuelcan automáticamente objetos, cuerpos ni variables. `client.exit()` detiene el handler y deja los tests pendientes sin ejecutar. Los callbacks de test deben ser síncronos y no devolver valores; no se admiten promesas, timers ni otras tareas asíncronas.
+`client.log("text", ...)` and `console.log("text", ...)` add lines to **Tests & Console**. They accept only explicit string arguments and do not automatically dump objects, bodies, or variables. `client.exit()` stops the handler and leaves pending tests unrun. Test callbacks must be synchronous and must not return values. Promises, timers, and other asynchronous tasks are not supported.
 
-No se exponen archivos, red, process/env, DOM, Orca, loaders o tareas asíncronas. Los handlers posteriores no exponen la API `request` ni `client.global.get/clear`; tampoco se admiten scripts externos o imports. El código de los bloques no se sustituye con `{{variables}}` ni se envía en el cuerpo HTTP.
+The runtime has no access to files, the network, process or environment variables, the DOM, Orca, loaders, or asynchronous tasks. Response handlers do not expose the `request` API or `client.global.get/clear`. External scripts and imports are not supported. Variables are not expanded in script code, and that code is not sent in the HTTP body.
 
-Las asignaciones de un handler se publican juntas tras éxito de la ejecución del script. Propiedades ausentes, valores no textuales, APIs no admitidas, excepciones o límites impiden publicar las asignaciones de esa ejecución y conservan las anteriores. El fallo de un `client.assert` se refleja como resultado de test, no como fallo HTTP. La respuesta HTTP sigue disponible; los errores se muestran con mensajes fijos, sin reproducir excepciones o datos sensibles del invitado.
+Handler assignments take effect together after the script succeeds. Missing properties, non-string values, unsupported APIs, exceptions, or exceeded limits prevent that run’s assignments from taking effect and preserve earlier values. A failed `client.assert` is a test result, not an HTTP failure. The HTTP response remains available, and fixed error messages do not echo guest exceptions or sensitive data.
 
-La pestaña **Tests & Console** muestra la salida asociada a la respuesta seleccionada. Cambiar de pestaña o seleccionar una respuesta anterior no vuelve a ejecutar el handler. La salida sigue disponible en memoria para esa respuesta y también se guarda en el detalle de History cuando el Run tiene un registro persistente; `@no-log` excluye toda la ejecución. History conserva el contenido durante 30 días y los logs pueden incluir datos sensibles, así que no registres credenciales ni tokens. El contenido se muestra como texto y no se envía a logs del host. La salida se limita a 100 tests, 100 líneas y 16 KiB combinados; una línea de log puede ocupar hasta 2 KiB. El panel indica si la salida se truncó.
+**Tests & Console** shows output for the selected response. Switching tabs or selecting a previous response does not rerun the handler. Output stays in memory for that response and can also be saved with an eligible History entry for up to 30 days. `@no-log` excludes the entire run. Logs can contain sensitive data, so do not log credentials or tokens. Output is displayed as text and is never sent to host logs. Limits are 100 tests, 100 log lines, 2 KiB per log line, and 16 KiB of combined output. The panel indicates truncation.
 
-El handler requiere JSON completo y válido, independientemente de Content-Type. También puede ejecutarse ante HTTP 3xx/4xx/5xx, pero no ante fallos de transporte ni respuestas truncadas. Cambiar variables marca como obsoletos los resultados afectados sin alterar sus capturas Request.
+The handler requires complete, valid JSON regardless of `Content-Type`. It can run on HTTP 3xx, 4xx, and 5xx responses, but not after a transport failure or on a truncated response. Changing variables marks affected results as stale without changing their **Request** captures.
 
-### Límites y datos
+### Limits and data
 
-- Petición: 48 KiB; timeout HTTP: 20 s; respuesta: 96 KiB; cabeceras de respuesta: 24 KiB.
-- Invitado: 8 MiB de heap, 256 KiB de pila, 250 ms de ejecución y deadline externo de 2 s; cuatro runtimes simultáneos por worker.
-- Variables: 256 asignaciones por ejecución y 256 variables/48 KiB de JSON por workspace, nombres de hasta 128 caracteres y valores de texto de hasta 16 KiB. Se mantienen hasta 32 workspaces por sesión, purgando el actualizado menos recientemente al exceder el límite.
-- Los valores derivados son datos literales: no pueden contener `{{` ni `}}` ni introducir directivas o saltos de línea en URL/cabeceras.
-- Los globals, el Source y el código de los handlers no se escriben en JSON, `orca.storage`, `.orca/` o logs. Los tests y logs solo se guardan como parte del History autorizado; no se envían a agentes ni a logs del host.
-- Las respuestas se muestran como texto UTF-8, nunca HTML ejecutable. `@no-log` excluye la ejecución del historial persistente, no de la respuesta y salida de handler disponibles temporalmente en la tarjeta.
+- HTTP: 48 KiB request, 20 s timeout, 96 KiB response preview, and 24 KiB response headers.
+- Guest runtime: 8 MiB heap, 256 KiB stack, 250 ms execution limit, 2 s external deadline, and four concurrent runtimes per worker.
+- Variables: up to 256 assignments per execution, 256 variables per workspace, and 48 KiB of JSON per workspace. Names can be up to 128 characters and string values up to 16 KiB. Up to 32 workspace sets are kept per session; the least recently updated set is evicted when that limit is exceeded.
+- Derived values are literal data. They cannot contain `{{` or `}}` or introduce directives or line breaks in URLs or headers.
+- Globals, Source, and handler code are not written to JSON, `orca.storage`, `.orca/`, or logs. Tests and logs are persisted only with eligible History entries and are not sent to agents or host logs.
+- Responses are shown as UTF-8 text, never executable HTML. `@no-log` excludes the run from persistent History, not from the temporary response and handler output on the card.
 
-## Ejemplos
+## Examples
 
-[`examples/requests.http`](../examples/requests.http) contiene seis peticiones de eco y dos de variables: obtener un número de Random Number API, guardarlo como texto y enviarlo a httpbin.org. Los seis primeros son autocontenidos mediante variables de archivo ficticias; retira esas declaraciones si prefieres los valores de entorno. El archivo declara su ubicación en `examples/` para que se descubran los JSON de demostración de esa carpeta, asumiendo que el workspace sea la raíz de este repositorio.
+- [`examples/requests.http`](../examples/requests.http) includes six echo requests and a two-request sequence that gets a number from Random Number API, saves it as a string, and sends it to httpbin.org. The first six use fictional file variables; remove those declarations to use environment values instead. When the repository root is the workspace, the file’s location directive makes the demo JSON files in `examples/` discoverable.
 
-[`examples/response-handler-tests.http`](../examples/response-handler-tests.http) es el ejemplo específico para probar manualmente `client.test`, `client.assert`, `client.log`, `console.log` y `client.exit`. Incluye un caso de éxito, un fallo de aserción intencional y uno que deja un test pendiente. Abre el archivo, ejecuta cada tarjeta explícitamente y revisa **Tests & Console**; abrirlo nunca envía peticiones.
+- [`examples/response-handler-tests.http`](../examples/response-handler-tests.http) demonstrates `client.test`, `client.assert`, `client.log`, `console.log`, and `client.exit`. It includes a passing test, an intentional assertion failure, and a test that is left unrun. Click **Run** on each card and inspect **Tests & Console**.
 
-[`examples/pre-request-scripts.http`](../examples/pre-request-scripts.http) demuestra `request.variables.get/set`, `request.environment.get`, la precedencia del entorno privado y el aislamiento entre Runs.
+- [`examples/pre-request-scripts.http`](../examples/pre-request-scripts.http) demonstrates `request.variables.get/set`, `request.environment.get`, private environment precedence, and isolation between runs.
 
-Son servicios públicos de terceros: solo se contactan al pulsar Run. Nunca envíes secretos reales. Los tests usan fixtures propios y no dependen de esos servicios ni de los JSON modificables de demostración.
+The examples contact public third-party services only when you click **Run**. Never send real secrets. Automated tests use their own fixtures; they do not depend on these services or the editable demo JSON files.

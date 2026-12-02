@@ -1,81 +1,80 @@
 # HTTP Deck
 
-Cliente HTTP para Orca: ejecuta peticiones definidas en archivos `.http` y permite consultar sus respuestas en el editor **HTTP Client**.
+HTTP Deck is an HTTP client for Orca. Run requests from `.http` files and inspect the results without leaving the editor.
 
-HTTP Client es un visor de solo lectura; edita el archivo desde **Source**. Abrir, guardar o cambiar de vista nunca envía una petición: cada envío requiere pulsar **Run**.
+![HTTP Deck beside a simplified HTTP request and response preview.](images/http-deck-cover.png)
 
-> **Candidato de publicación:** `0.6.1`. La publicación en el Marketplace está pendiente de aprobación.
+**HTTP Client** is read-only. Switch to **Source** to edit the file. Opening, saving, or switching views never sends a request: you must click **Run**.
 
-## Capturas
+Requires Orca Desktop `1.4.274` or later.
 
-![HTTP Deck muestra un test aprobado y un mensaje de demostración en Tests & Console.](images/tests-and-console.png)
+## Screenshots
 
-## Funciones
+### Response
 
-- Una tarjeta por petición, con su propio botón **Run**.
-- Respuesta con estado, duración, cabeceras y cuerpo, sin interpretar HTML ejecutable.
-- Variables de archivo y entornos públicos/privados descubiertos en el workspace local.
-- Selección de entorno compartida y recordada por workspace, sin necesitar una ruta por archivo.
-- Scripts inline previos acotados con `request.variables.get/set` y `request.environment.get`, ejecutados solo al pulsar **Run**.
-- Handlers JavaScript inline para extraer texto de respuestas JSON con `client.global.set`, usando QuickJS/WASM aislado.
-- Tests síncronos de handlers y salida de texto explícita en la pestaña **Tests & Console**.
-- Cancelación y redirecciones manuales, sin reenviar credenciales automáticamente.
-- Variables de sesión compartidas entre archivos del mismo workspace, sin escribir JSON de entorno.
-- Último resultado por tarjeta conservado en memoria, sin requerir una directiva de identidad.
-- Historial **History** por workspace/raíz para Runs manuales con respuesta HTTP; los Runs con pre-script y `@no-log` no se guardan.
-- Vista **Source** conservada para editar el archivo.
+![The Response tab shows a previous result with a 200 OK status, an elapsed time, and a JSON body.](images/response.png)
 
-## Probar desde el código fuente
+### Request
 
-Requisitos: Orca Desktop `1.4.274` o posterior, `orca` en el PATH y `make`.
+![The Request tab shows a POST with headers and a JSON body, with variable values hidden.](images/request.png)
 
-Desde la raíz del repositorio:
+### Tests & Console
+
+![The Tests & Console tab shows a passing test and a demo message in the console.](images/tests-and-console.png)
+
+## Features
+
+- A separate card and **Run** button for each request.
+- Response status, duration, headers, and body. HTML is displayed as text, not executed.
+- File variables and public or private environments discovered in the local workspace. The environment selection is shared and remembered per workspace.
+- Limited inline pre-request scripts with `request.variables.get/set` and `request.environment.get`.
+- Inline JavaScript response handlers in isolated QuickJS/WASM, with workspace session variables via `client.global.set` and synchronous tests and text logs in **Tests & Console**.
+- Cancellation and manual redirects, without automatically forwarding credentials.
+- The latest result per card in memory, separate from persistent workspace **History**.
+
+## Try it from source
+
+You need Orca Desktop, `orca` on your `PATH`, and `make`. From the repository root:
 
 ```sh
 make dev/install
 make dev/editor
 ```
 
-Esto registra la carpeta de desarrollo en Orca; no instala una versión publicada ni crea un paquete. Orca puede solicitar aprobación explícita antes de cargar el plugin.
+This registers the development folder in Orca. It does not install a published release or create a package. Orca may ask you to approve the plugin before it loads.
 
-El ejemplo se encuentra en [`examples/requests.http`](examples/requests.http). Para abrirlo directamente:
-
-```sh
-make dev/editor FILE=examples/requests.http
-```
-
-Para probar los scripts previos, abre [`examples/pre-request-scripts.http`](examples/pre-request-scripts.http):
+`make dev/editor` opens [`examples/requests.http`](examples/requests.http). To try inline pre-request scripts, open [`examples/pre-request-scripts.http`](examples/pre-request-scripts.http) instead:
 
 ```sh
 make dev/editor FILE=examples/pre-request-scripts.http
 ```
 
-Selecciona **demo** para usar el entorno público de demostración; las variables declaradas en el archivo tienen prioridad, así que quítalas si quieres probar los valores del entorno. También puedes seleccionar **No environment**. Ejecuta primero la tarjeta “Prepare a request…” y después “A new request…”: la segunda comprueba que las variables de la primera no persisten. Ambas peticiones solo se envían al pulsar **Run**.
+In the script demo, select **demo** or **No environment**. Run “Prepare a request…” first, then “A new request…” to see that variables created by the first run do not carry over. File variables take precedence over environment values; remove the corresponding file declarations if you want to test those values.
 
-El ejemplo usa httpbin.org y Random Number API, servicios públicos de terceros. Las primeras seis peticiones son autocontenidas con variables ficticias; las dos últimas guardan un número aleatorio en una variable de sesión y hacen eco de su valor. Si quitas las declaraciones del archivo, el entorno público `demo` usa los valores ficticios de `examples/http-client.env.json`. No se contacta con esos servicios al abrir el archivo o cambiar de entorno: cada envío requiere **Run**. No añadas secretos.
+The examples use fictional data and contact public services such as httpbin.org and Random Number API only when you click **Run**. Do not send real secrets.
 
-## Uso
+## Usage
 
-1. Abre un archivo `.http` en **HTTP Client**.
-2. Si usa variables de entorno, elige un entorno disponible. Sin directiva se descubren los JSON de la raíz; con la directiva temporal `# @http-file examples/requests.http`, se busca desde la carpeta declarada hasta la raíz. El icono junto al selector abre los detalles de búsqueda y archivos usados. Consulta la [guía de uso](docs/USER-GUIDE.md).
-3. Pulsa **Run** en la tarjeta que quieras ejecutar y consulta **Response**. Cambiar de tarjeta recupera su último resultado disponible sin volver a enviar la petición.
-4. Abre **History** para consultar ejecuciones anteriores sin reenviar HTTP. **Clear History** elimina, tras confirmación, solo el historial persistente del workspace activo.
-5. Para modificar la petición, cambia a **Source**.
+1. Open a `.http` file in **HTTP Client**.
+2. If the file uses environment variables, choose an environment under **Run with**. HTTP Deck looks for environment JSON files in the workspace root by default. The optional `# @http-file examples/requests.http` directive starts the search in the declared directory and continues up to the root. See the [user guide](docs/USER-GUIDE.md).
+3. Click **Run** on a card and inspect **Response**. Selecting a card restores its latest available result without resending the request.
+4. Open **History** to inspect saved runs without resending them. **Clear History** asks for confirmation and clears only the active workspace’s persistent history.
+5. Switch to **Source** to edit the request.
 
-## Seguridad y datos
+## Security and data
 
-HTTP Deck usa el perfil `trusted-worker`: ejecuta código Node con el acceso de tu usuario a la máquina; **no es un sandbox**. Revisa y aprueba los permisos en Orca solo si confías en el código. El manifiesto declara `workspace:read` y `storage:own`. El worker lee únicamente los JSON de entorno admitidos dentro de la raíz del workspace local activo. Las peticiones se ejecutan en el host del worker y solo después de pulsar **Run**.
+HTTP Deck uses the `trusted-worker` profile. The worker runs Node with your user account’s access to the machine; **it is not a sandbox**. Review the `workspace:read` and `storage:own` permissions in Orca and approve them only if you trust the code. For environment discovery, the worker reads only the supported JSON files inside the active local workspace root. Requests run on the worker host and only after you click **Run**.
 
-Las respuestas más recientes por tarjeta se conservan en memoria; **History** es distinto y persiste la petición, la respuesta y, si existe, los tests y logs string del handler después de un **Run** explícito, separadas por workspace y raíz local verificados. No se guardan Runs con pre-script, errores ni cancelaciones. Las entradas no se relacionan con un `.http` ni se restauran en sus tarjetas; caducan a los 30 días y tienen topes de almacenamiento. La API pública de Orca no publica cuotas ni garantiza cifrado para `orca.storage`.
+The latest response per card stays in memory. Separately, **History** can save the request, HTTP response, and any handler tests and string logs after an explicit **Run**. Runs with pre-request scripts, runs marked `@no-log`, transport failures, and cancellations are not saved. History is scoped to the verified workspace and local root. Entries are not tied to `.http` files or restored to cards. They expire after 30 days and are subject to storage limits. Orca does not document storage quotas or guarantee encryption for `orca.storage`.
 
-La captura puede incluir tokens, cookies, secretos en URL/cabeceras/cuerpos, tests/logs sensibles o datos personales. Usa `# @no-log` o `// @no-log` antes de la petición y antes de pulsar **Run** para excluir esa ejecución; no es retroactivo ni borra entradas anteriores. Un Run excluido sigue mostrando su respuesta y salida del handler en la tarjeta durante la sesión. Los globals siguen siendo solo de sesión y nunca se guardan como valores separados. Más detalles en la [guía de uso](docs/USER-GUIDE.md).
+Saved captures can include tokens, cookies, secrets in URLs, headers, or bodies, sensitive tests or logs, and personal data. Add `# @no-log` or `// @no-log` as a leading comment in the request block **before clicking Run** to exclude that run. It does not remove older entries. An excluded run still shows its response and handler output in the card during the session. Session variables are not saved as separate values.
 
-## Compatibilidad
+## Compatibility
 
-HTTP Deck requiere Orca Desktop `1.4.274` o posterior. Admite peticiones HTTP/HTTPS de texto y un subconjunto documentado del formato `.http`, incluidos pre-scripts inline con API limitada y handlers posteriores con `response.body`, `response.status` y `client.global.set`. No admite scripts externos, imports ni la API completa de otros clientes. Los workspaces remotos no están soportados para el descubrimiento de entornos.
+HTTP Deck supports text-based HTTP and HTTPS requests and a documented subset of the `.http` format. This includes inline pre-request scripts with a limited API and response handlers with `response.body`, `response.status`, and `client.global.set`. External scripts, imports, and the full APIs of other clients are not supported. Environment discovery requires a local workspace.
 
-Consulta la [guía de uso](docs/USER-GUIDE.md) para el comportamiento, los límites y las variables, o la [guía de desarrollo](docs/DEVELOPMENT.md) para pruebas y trabajo local.
+See the [user guide](docs/USER-GUIDE.md) for behavior, limits, and variables, or the [development guide](docs/DEVELOPMENT.md) for local development and testing.
 
-## Soporte
+## Support
 
-Usa [GitHub Issues](https://github.com/Tyrbok/http-deck/issues) para preguntas y reportes.
+Use [GitHub Issues](https://github.com/Tyrbok/http-deck/issues) for questions and bug reports.
