@@ -1,0 +1,56 @@
+# @http-file examples/response-handler-tests.http
+# Manual examples for the Tests & Console tab. Nothing runs when this file opens.
+# Run each request explicitly. These public httpbin.org examples use no credentials.
+# Never add real secrets to request bodies or handler logs.
+
+### Passing response tests and explicit console output
+POST https://httpbin.org/post
+Accept: application/json
+Content-Type: application/json
+
+{
+  "message": "HTTP Deck response handler demo",
+  "count": 3
+}
+
+> {%
+  client.log("HTTP status", String(response.status));
+  console.log("Echoed message", response.body.json.message);
+
+  client.test("httpbin.org returns HTTP 200", () => {
+    client.assert(response.status === 200, "Expected status 200.");
+  });
+
+  client.test("httpbin.org returns the submitted message", () => {
+    client.assert(
+      response.body.json.message === "HTTP Deck response handler demo",
+      "The echoed message did not match."
+    );
+  });
+
+  client.test("httpbin.org returns the submitted count", () => {
+    client.assert(response.body.json.count === 3, "The echoed count did not match.");
+  });
+%}
+
+### Intentional failing assertion (HTTP response should still be available)
+GET https://httpbin.org/get?message=handler-test-demo
+Accept: application/json
+
+> {%
+  client.log("This request demonstrates a failed test, not an HTTP error.");
+  client.test("Intentional failure example", () => {
+    client.assert(false, "This failure is intentional; inspect Tests & Console.");
+  });
+%}
+
+### Stop before running a registered test
+GET https://httpbin.org/get?message=handler-exit-demo
+Accept: application/json
+
+> {%
+  client.test("This test is left pending", () => {
+    client.assert(true);
+  });
+  client.exit();
+%}

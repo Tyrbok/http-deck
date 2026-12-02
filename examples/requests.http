@@ -1,0 +1,62 @@
+# @http-file examples/requests.http
+# Public demo APIs. No authentication or API key required.
+# These requests are examples; opening this file must not send them automatically.
+# File variables make the first six examples self-contained.
+# Remove those declarations if you prefer values from your workspace environment.
+# httpbin.org receives and returns the supplied data. Never send real secrets.
+@domain = httpbin.org
+@message = Hello from HTTP Deck
+@apiToken = FICTIONAL_DEMO_TOKEN
+@itemId = 1
+
+### Echo query parameters
+GET https://{{domain}}/get?message={{message}}&itemId={{itemId}}
+Accept: application/json
+
+### Echo a JSON body
+POST https://{{domain}}/post
+Accept: application/json
+Content-Type: application/json
+
+{
+  "message": "{{message}}",
+  "itemId": {{itemId}}
+}
+
+### Deliberate HTTP 404 response (shown in red)
+GET https://{{domain}}/status/404
+Accept: application/json
+
+### Echo a fictional token (never use real credentials)
+GET https://{{domain}}/get?message={{message}}
+Accept: application/json
+X-Demo-Token: {{apiToken}}
+
+### Echo configured request headers
+GET https://{{domain}}/headers
+Accept: application/json
+X-Demo-Client: HTTP Deck
+X-Demo-Message: {{message}}
+
+### Echo several query parameters
+GET https://{{domain}}/get?message={{message}}&itemId={{itemId}}&source=http-deck&tag=demo
+Accept: application/json
+
+### Save a random number as a session variable (run this first)
+# Random Number API returns an array, for example [742].
+# This is demo data, not a password or security token.
+GET https://www.randomnumberapi.com/api/v1.0/random?min=1&max=1001&count=1
+Accept: application/json
+
+> {%
+  if (response.status !== 200 || !Array.isArray(response.body) ||
+      !Number.isInteger(response.body[0])) {
+    throw new Error("Expected a JSON array containing a random integer.");
+  }
+  client.global.set("randomNumber", String(response.body[0]));
+%}
+
+### Echo the saved random number (run after the previous request)
+# Also works from another .http file in this workspace during the worker session.
+GET https://httpbin.org/get?randomNumber={{randomNumber}}
+Accept: application/json

@@ -1,0 +1,47 @@
+# @http-file examples/pre-request-scripts.http
+# Manual demo for bounded inline pre-request scripts.
+# Opening this file never runs a script or sends HTTP; press Run on a card.
+# Select the "demo" environment to see its private message override the public one.
+# Runs containing a pre-request script are not saved to workspace History.
+
+@domain = httpbin.org
+@message = value-from-file
+@runId = value-from-file
+
+### Prepare a request from the selected environment
+< {%
+  const message = request.environment.get("message");
+  request.variables.set("message", message ?? "no-environment-selected");
+
+  if (request.variables.get("runId") !== null) {
+    throw new Error("Run-local variables must start empty.");
+  }
+  request.variables.set("runId", "first-run-only");
+%}
+POST https://{{domain}}/post
+Accept: application/json
+Content-Type: application/json
+X-Run-Id: {{runId}}
+
+{
+  "message": "{{message}}",
+  "runId": "{{runId}}",
+  "source": "HTTP Deck pre-request demo"
+}
+
+> {%
+  client.test("Run-local variable reached the echoed body", () => {
+    client.assert(response.body.json.runId === "first-run-only");
+  });
+  console.log("Echoed message", response.body.json.message);
+%}
+
+### A new request starts with an empty Run-local variable map
+< {%
+  if (request.variables.get("runId") !== null) {
+    throw new Error("Variables from another Run must not be visible.");
+  }
+  request.variables.set("runId", "second-run-only");
+%}
+GET https://{{domain}}/get?runId={{runId}}
+Accept: application/json

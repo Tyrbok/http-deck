@@ -1,0 +1,13 @@
+{
+  "name": "http-deck",
+  "private": true,
+  "scripts": {
+    "vendor:setup": "node scripts/setup-quickjs.mjs",
+    "vendor:quickjs": "node scripts/package-quickjs.mjs"
+  },
+  "devDependencies": {
+    "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
+    "esbuild": "0.28.2",
+    "quickjs-emscripten-core": "0.32.0"
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "manifestVersion": 2,
+  "execution": "trusted-worker",
+  "id": "http-requests",
+  "name": "HTTP Deck",
+  "version": "0.6.1",
+  "description": "Run HTTP requests from .http files and inspect their responses inside Orca.",
+  "repository": "https://github.com/Tyrbok/http-deck",
+  "license": "MIT",
+  "icon": "editor/http-deck-icon.png",
+  "cover": {
+    "path": "images/http-deck-cover.png",
+    "alt": "HTTP Deck beside a simplified HTTP request and response preview on a dark gradient."
+  },
+  "main": "src/worker.ts",
+  "engines": {
+    "orca": ">=1.4.274"
+  },
+  "pluginApi": 1,
+  "contributes": {
+    "customEditors": [
+      {
+        "id": "http",
+        "title": "HTTP Client",
+        "icon": "editor/http-deck-icon.png",
+        "extensions": [".http"],
+        "entry": "editor/index.html",
+        "priority": "default",
+        "frame": "isolated"
+      }
+    ]
+  },
+  "capabilities": [{ "kind": "storage:own" }, { "kind": "workspace:read" }]
+}
