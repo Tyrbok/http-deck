@@ -246,11 +246,12 @@ test('public and private provenance collapses aliases to the same canonical file
   })
 })
 
-test('real worker bridge carries over 100 environments, resolves the last persisted option, and combines both files', async () => {
+test('worker and editor support 500 environments and persist the last option', async () => {
   await withProjectFixture(async (root, write) => {
-    const singleFile = Object.fromEntries(Array.from({ length: 120 }, (_, index) => [
-      `environment-${index}`, { host: `environment-${index}.fixture.test`, marker: `FAKE_VALUE_${index}` }
-    ]))
+    const singleFile = Object.fromEntries(Array.from({ length: 500 }, (_, index) => {
+      const suffix = String(index).padStart(3, '0')
+      return [`environment-${suffix}`, { host: `environment-${suffix}.fixture.test`, marker: `FAKE_VALUE_${suffix}` }]
+    }))
     await write('http-client.env.json', singleFile)
     const host = hostFor(root)
     const worker = await mountWorker(createWorker(), { host })
@@ -272,31 +273,34 @@ test('real worker bridge carries over 100 environments, resolves the last persis
     try {
       await editor.orca.document!.get()
       await controller.settled()
-      assert.equal(controller.state.environmentOptions.length, 120)
-      const lastOption = controller.state.environmentOptions[119]
-      assert.equal(lastOption.name, 'environment-99')
-      assert.equal(lastOption.id, 'file:environment-99')
-      assert.ok(controller.state.environmentOptions.indexOf(lastOption) > 64)
+      assert.equal(controller.state.environmentOptions.length, 500)
+      const lastOption = controller.state.environmentOptions[499]
+      assert.equal(lastOption.name, 'environment-499')
+      assert.equal(lastOption.id, 'file:environment-499')
       controller.setEnvironment(lastOption.id)
       await controller.settled()
-      assert.equal(controller.state.requests[0].request?.url, 'https://environment-99.fixture.test/FAKE_VALUE_99')
+      assert.equal(controller.state.requests[0].request?.url, 'https://environment-499.fixture.test/FAKE_VALUE_499')
       await controller.run()
-      assert.deepEqual(calls, ['GET https://environment-99.fixture.test/FAKE_VALUE_99'])
+      assert.deepEqual(calls, ['GET https://environment-499.fixture.test/FAKE_VALUE_499'])
 
-      const combinedPublic = Object.fromEntries(Array.from({ length: 60 }, (_, index) => [`public-${index}`, { source: 'public' }]))
-      const combinedPrivate = Object.fromEntries(Array.from({ length: 60 }, (_, index) => [`private-${index}`, { source: 'private' }]))
-      await write('http-client.env.json', combinedPublic)
-      await write('http-client.private.env.json', combinedPrivate)
-      const combined = await worker.request('http.environments.read', { workspaceId: 'fixture', filePath: null })
+      const readCombined = async (count: number) => {
+        const variables = Object.fromEntries(Array.from({ length: count }, (_, index) => [`v${index}`, 'x']))
+        for (const [prefix, file] of [['public', 'http-client.env.json'], ['private', 'http-client.private.env.json']]) {
+          await write(file, Object.fromEntries(Array.from({ length: 250 }, (_, index) => [`${prefix}-${index}`, variables])))
+        }
+        return { variables, result: await worker.request('http.environments.read', { workspaceId: 'fixture', filePath: null }) }
+      }
+      const { variables, result: combined } = await readCombined(15)
       assert.equal(combined.ok, true)
       if (combined.ok) {
-        assert.equal(combined.collection.options?.length, 120)
-        assert.ok((combined.collection.options?.length ?? 0) > 100)
-        assert.equal(combined.collection.options?.[combined.collection.options.length - 1]?.name, 'public-9')
-        assert.equal(combined.collection.options?.some((option) => option.name === 'private-59'), true)
+        assert.equal(combined.collection.options?.length, 500)
+        assert.deepEqual({ ...combined.collection.public['file:public-249'] }, variables)
+        assert.deepEqual({ ...combined.collection.private['file:private-249'] }, variables)
       }
-      assert.equal(Object.keys(singleFile).length, 120)
-      assert.equal(JSON.stringify(host.data().storage).includes('file:environment-99'), true)
+      const { result: oversized } = await readCombined(20)
+      assert.equal(oversized.ok, false)
+      if (!oversized.ok) assert.match(oversized.message, /192 KiB bridge limit/)
+      assert.equal(JSON.stringify(host.data().storage).includes('file:environment-499'), true)
       assert.equal(calls.length, 1)
       assert.deepEqual(editor.edits, [])
       assert.deepEqual(worker.logs, [])

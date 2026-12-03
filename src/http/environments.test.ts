@@ -47,16 +47,19 @@ test('only the two exact JSON names can be imported, once each, and bounds apply
   await assert.rejects(() => readEnvironmentFiles([{ ...publicFile, text: async () => { throw new Error('SENSITIVE path') } }]), (error: Error) => !error.message.includes('SENSITIVE'))
 })
 
-test('environment-count limits accept the named maximum and reject overflow per file and combined', () => {
+test('environment-count limits accept 500 and reject 501 per file and combined', () => {
+  assert.equal(MAX_ENVIRONMENTS_PER_FILE, 500)
+  assert.equal(MAX_ENVIRONMENTS_TOTAL, 500)
   const environments = Object.fromEntries(Array.from({ length: MAX_ENVIRONMENTS_PER_FILE }, (_, index) => [`env${index}`, {}]))
   assert.equal(Object.keys(parseEnvironments(JSON.stringify(environments))).length, MAX_ENVIRONMENTS_PER_FILE)
   const overflow = { ...environments, beyondLimit: {} }
   assert.throws(() => parseEnvironments(JSON.stringify(overflow)), new RegExp(`${MAX_ENVIRONMENTS_PER_FILE} environments`))
   const publicValues = Object.fromEntries(Array.from({ length: MAX_ENVIRONMENTS_TOTAL }, (_, index) => [`public${index}`, {}]))
+  const sharedName = { public0: {} }
+  assert.equal(environmentCollection(publicValues, sharedName, true, true).names.length, 500)
   const privateValues = { beyondLimit: {} }
   assert.throws(() => environmentCollection(publicValues, privateValues, true, true),
     new RegExp(`${MAX_ENVIRONMENTS_TOTAL} environments`))
-  assert.equal(MAX_ENVIRONMENTS_PER_FILE, MAX_ENVIRONMENTS_TOTAL)
 })
 
 test('variable-count and name bounds reject oversized structures', () => {

@@ -1,8 +1,8 @@
 import { VARIABLE_NAME, type Variables } from './variables'
 
 export const MAX_ENV_FILE_BYTES = 64 * 1024
-export const MAX_ENVIRONMENTS_PER_FILE = 256
-export const MAX_ENVIRONMENTS_TOTAL = 256
+export const MAX_ENVIRONMENTS_PER_FILE = 500
+export const MAX_ENVIRONMENTS_TOTAL = 500
 export type Environments = Record<string, Variables>
 export type EnvironmentCollection = {
   public: Environments
