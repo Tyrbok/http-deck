@@ -41,10 +41,19 @@ test('only the two exact JSON names can be imported, once each, and bounds apply
   await assert.rejects(() => readEnvironmentFiles([]))
   const publicFile = file('http-client.env.json', {})
   await assert.rejects(() => readEnvironmentFiles([publicFile, publicFile]), /duplicates/)
-  await assert.rejects(() => readEnvironmentFiles([{ ...forbidden, name: 'http-client.env.json', size: MAX_ENV_FILE_BYTES + 1 }]), /64 KiB/)
+  await assert.rejects(() => readEnvironmentFiles([{ ...forbidden, name: 'http-client.env.json', size: MAX_ENV_FILE_BYTES + 1 }]), /256 KiB/)
   assert.equal(reads, 0)
-  await assert.rejects(() => readEnvironmentFiles([{ ...publicFile, text: async () => ' '.repeat(MAX_ENV_FILE_BYTES + 1) }]), /64 KiB/)
+  await assert.rejects(() => readEnvironmentFiles([{ ...publicFile, text: async () => ' '.repeat(MAX_ENV_FILE_BYTES + 1) }]), /256 KiB/)
   await assert.rejects(() => readEnvironmentFiles([{ ...publicFile, text: async () => { throw new Error('SENSITIVE path') } }]), (error: Error) => !error.message.includes('SENSITIVE'))
+})
+
+test('the 256 KiB limit counts UTF-8 bytes and includes the boundary', () => {
+  const empty = '{"demo":{"value":""}}'
+  const remaining = 256 * 1024 - empty.length
+  const value = 'é'.repeat(Math.floor(remaining / 2)) + 'x'.repeat(remaining % 2)
+  const text = JSON.stringify({ demo: { value } })
+  assert.equal(parseEnvironments(text).demo.value, value)
+  assert.throws(() => parseEnvironments(text + '\n'), /256 KiB/)
 })
 
 test('environment-count limits accept 500 and reject 501 per file and combined', () => {

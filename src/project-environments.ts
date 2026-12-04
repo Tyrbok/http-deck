@@ -3,7 +3,7 @@ import { lstat, open, realpath } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { createHash } from 'node:crypto'
 import type { OrcaWorkerApi } from 'orca/worker'
-import { environmentCollection, MAX_ENV_FILE_BYTES, parseEnvironments, type EnvironmentDiscovery, type EnvironmentOption, type Environments, type EnvironmentScope, type ProjectEnvironmentResult } from './http/environments'
+import { environmentCollection, ENV_FILE_SIZE_ERROR, MAX_ENV_FILE_BYTES, parseEnvironments, type EnvironmentDiscovery, type EnvironmentOption, type Environments, type EnvironmentScope, type ProjectEnvironmentResult } from './http/environments'
 import { validHttpFilePath } from './http/project-path'
 
 type Host = Pick<OrcaWorkerApi, 'host'>
@@ -58,7 +58,7 @@ async function readConfig(root: string, directory: string, name: string, signal?
   try {
     const info = await file.stat()
     if (!info.isFile()) throw new ProjectError('Environment paths must point to regular JSON files.')
-    if (info.size > MAX_ENV_FILE_BYTES) throw new ProjectError('Environment files must be at most 64 KiB each.')
+    if (info.size > MAX_ENV_FILE_BYTES) throw new ProjectError(ENV_FILE_SIZE_ERROR)
     const buffer = Buffer.alloc(MAX_ENV_FILE_BYTES + 1)
     let length = 0
     while (length < buffer.length) {
@@ -67,7 +67,7 @@ async function readConfig(root: string, directory: string, name: string, signal?
       if (!bytesRead) break
       length += bytesRead
     }
-    if (length > MAX_ENV_FILE_BYTES) throw new ProjectError('Environment files must be at most 64 KiB each.')
+    if (length > MAX_ENV_FILE_BYTES) throw new ProjectError(ENV_FILE_SIZE_ERROR)
     signal?.throwIfAborted()
     return { text: buffer.subarray(0, length).toString('utf8'), path: relative(root, target).split(sep).join('/') }
   } finally {

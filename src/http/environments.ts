@@ -1,6 +1,8 @@
 import { VARIABLE_NAME, type Variables } from './variables'
 
-export const MAX_ENV_FILE_BYTES = 64 * 1024
+const MAX_ENV_FILE_KIB = 256
+export const MAX_ENV_FILE_BYTES = MAX_ENV_FILE_KIB * 1024
+export const ENV_FILE_SIZE_ERROR = `Environment files must be at most ${MAX_ENV_FILE_KIB} KiB each.`
 export const MAX_ENVIRONMENTS_PER_FILE = 500
 export const MAX_ENVIRONMENTS_TOTAL = 500
 export type Environments = Record<string, Variables>
@@ -58,7 +60,7 @@ function object(value: unknown): value is Record<string, unknown> {
 }
 
 export function parseEnvironments(text: string): Environments {
-  if (new TextEncoder().encode(text).byteLength > MAX_ENV_FILE_BYTES) throw new Error('Environment files must be at most 64 KiB each.')
+  if (new TextEncoder().encode(text).byteLength > MAX_ENV_FILE_BYTES) throw new Error(ENV_FILE_SIZE_ERROR)
   let value: unknown
   try {
     value = JSON.parse(text.replace(/^\uFEFF/, ''))
@@ -94,7 +96,7 @@ export async function readEnvironmentFiles(files: readonly EnvironmentFile[]): P
     if (!['http-client.env.json', 'http-client.private.env.json'].includes(file.name) || names.has(file.name)) {
       throw new Error('Select only http-client.env.json and/or http-client.private.env.json, without duplicates.')
     }
-    if (!Number.isFinite(file.size) || file.size < 0 || file.size > MAX_ENV_FILE_BYTES) throw new Error('Environment files must be at most 64 KiB each.')
+    if (!Number.isFinite(file.size) || file.size < 0 || file.size > MAX_ENV_FILE_BYTES) throw new Error(ENV_FILE_SIZE_ERROR)
     names.add(file.name)
   }
   const collection: EnvironmentCollection = {

@@ -3,7 +3,7 @@ import { mkdir, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { discoverProjectEnvironments, readProjectEnvironments } from './project-environments'
 import type { OrcaWorkerApi } from 'orca/worker'
-import { environmentVariables } from './http/environments'
+import { environmentVariables, MAX_ENV_FILE_BYTES } from './http/environments'
 import { withProjectFixture } from '../tests/project-fixture'
 import { createWorker } from './worker'
 import { createController } from '../editor/controller'
@@ -120,8 +120,8 @@ test('root-only mode remains empty without root JSON and preserves cancellation 
     await assert.rejects(() => discoverProjectEnvironments(root, null, cancelled.signal))
     await write('http-client.env.json', '{"fixture":"SENSITIVE_PARSE_FRAGMENT"')
     await assert.rejects(() => discoverProjectEnvironments(root, null), (error: Error) => !error.message.includes('SENSITIVE_PARSE_FRAGMENT'))
-    await write('http-client.env.json', ' '.repeat(64 * 1024 + 1))
-    await assert.rejects(() => discoverProjectEnvironments(root, null), /64 KiB/)
+    await write('http-client.env.json', ' '.repeat(MAX_ENV_FILE_BYTES + 1))
+    await assert.rejects(() => discoverProjectEnvironments(root, null), /256 KiB/)
   })
 })
 
@@ -246,13 +246,16 @@ test('public and private provenance collapses aliases to the same canonical file
   })
 })
 
-test('worker and editor support 500 environments and persist the last option', async () => {
+test('worker and editor load 500 environments from a large formatted file and persist the last option', async () => {
   await withProjectFixture(async (root, write) => {
+    const parameters = Object.fromEntries(Array.from({ length: 10 }, (_, index) => [`p${index}`, index]))
     const singleFile = Object.fromEntries(Array.from({ length: 500 }, (_, index) => {
       const suffix = String(index).padStart(3, '0')
-      return [`environment-${suffix}`, { host: `environment-${suffix}.fixture.test`, marker: `FAKE_VALUE_${suffix}` }]
+      return [`env-${suffix}`, { host: `env-${suffix}.http-deck.fixture.test`, marker: `FAKE_VALUE_${suffix}`, ...parameters }]
     }))
-    await write('http-client.env.json', singleFile)
+    const formatted = JSON.stringify(singleFile, null, 2)
+    assert.ok(Buffer.byteLength(formatted) >= 112_825)
+    await write('http-client.env.json', formatted)
     const host = hostFor(root)
     const worker = await mountWorker(createWorker(), { host })
     const editor = mockEditorHost({ text: 'GET https://{{host}}/{{marker}}' })
@@ -275,13 +278,13 @@ test('worker and editor support 500 environments and persist the last option', a
       await controller.settled()
       assert.equal(controller.state.environmentOptions.length, 500)
       const lastOption = controller.state.environmentOptions[499]
-      assert.equal(lastOption.name, 'environment-499')
-      assert.equal(lastOption.id, 'file:environment-499')
+      assert.equal(lastOption.name, 'env-499')
+      assert.equal(lastOption.id, 'file:env-499')
       controller.setEnvironment(lastOption.id)
       await controller.settled()
-      assert.equal(controller.state.requests[0].request?.url, 'https://environment-499.fixture.test/FAKE_VALUE_499')
+      assert.equal(controller.state.requests[0].request?.url, 'https://env-499.http-deck.fixture.test/FAKE_VALUE_499')
       await controller.run()
-      assert.deepEqual(calls, ['GET https://environment-499.fixture.test/FAKE_VALUE_499'])
+      assert.deepEqual(calls, ['GET https://env-499.http-deck.fixture.test/FAKE_VALUE_499'])
 
       const readCombined = async (count: number) => {
         const variables = Object.fromEntries(Array.from({ length: count }, (_, index) => [`v${index}`, 'x']))
@@ -300,7 +303,7 @@ test('worker and editor support 500 environments and persist the last option', a
       const { result: oversized } = await readCombined(20)
       assert.equal(oversized.ok, false)
       if (!oversized.ok) assert.match(oversized.message, /192 KiB bridge limit/)
-      assert.equal(JSON.stringify(host.data().storage).includes('file:environment-499'), true)
+      assert.equal(JSON.stringify(host.data().storage).includes('file:env-499'), true)
       assert.equal(calls.length, 1)
       assert.deepEqual(editor.edits, [])
       assert.deepEqual(worker.logs, [])
@@ -589,8 +592,8 @@ test('discovery ignores excluded directories, never reads request contents, and 
     assert.deepEqual(empty.names, [])
     await write('http-client.env.json', '{"secret":"SENSITIVE_PARSE_FRAGMENT"')
     await assert.rejects(() => discoverProjectEnvironments(root, 'service/requests.http'), (error: Error) => !error.message.includes('SENSITIVE_PARSE_FRAGMENT'))
-    await write('http-client.env.json', ' '.repeat(64 * 1024 + 1))
-    await assert.rejects(() => discoverProjectEnvironments(root, 'service/requests.http'), /64 KiB/)
+    await write('http-client.env.json', ' '.repeat(MAX_ENV_FILE_BYTES + 1))
+    await assert.rejects(() => discoverProjectEnvironments(root, 'service/requests.http'), /256 KiB/)
     await assert.rejects(() => discoverProjectEnvironments(root, '../other.http'), /relative/)
     const cancelled = new AbortController()
     cancelled.abort()
@@ -650,9 +653,21 @@ test('discovery rejects collections exceeding its file and serialized response b
     await assert.rejects(() => discoverProjectEnvironments(root, `${directory}requests.http`), /128-file/)
   })
   await withProjectFixture(async (root, write) => {
-    // Each JSON is below 64 KiB and their total below 512 KiB, but not below the bridge cap.
+    // The files fit individually and within the 512 KiB discovery budget, but exceed the bridge budget.
     for (let index = 1; index <= 4; index++) await write(`${'a/'.repeat(index)}http-client.env.json`, { [`env${index}`]: { value: 'x'.repeat(50 * 1024) } })
     await assert.rejects(() => discoverProjectEnvironments(root, 'a/a/a/a/requests.http'), /192 KiB/)
+  })
+})
+
+test('a 256 KiB environment file can load when its parsed values fit the editor transfer budget', async () => {
+  await withProjectFixture(async (root, write) => {
+    const path = 'http-client.private.env.json'
+    await write(path, '{"demo":{"host":"fixture.test"}}'.padEnd(256 * 1024, ' '))
+    const collection = await discoverProjectEnvironments(root)
+    assert.equal(environmentVariables(collection, 'file:demo').host, 'fixture.test')
+
+    await write(path, { demo: { value: 'x'.repeat(192 * 1024) } })
+    await assert.rejects(() => discoverProjectEnvironments(root), /192 KiB bridge limit/)
   })
 })
 
