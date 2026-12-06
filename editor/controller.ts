@@ -741,17 +741,18 @@ export function createController(
       const id = state.responseId
       const globalContext = globalsContext
       const option = state.environmentOptions.find((option) => option.id === state.environment)
+      const isPreRequest = block.preRequest !== undefined
+      const environmentLabel = option ? `${option.name}${option.group === 'From Whole Project' ? ` — ${option.directory}` : ''}` : 'No environment'
       const requestPreview = {
         text: requestText(block.request),
-        environment: option ? `${option.name}${option.group === 'From Whole Project' ? ` — ${option.directory}` : ''}` : 'No environment',
+        environment: environmentLabel,
         ...(block.requestVariables ? { variables: block.requestVariables } : {})
       }
       publish({
-        ...responsePatch(null), requestPreview, selected: index, responseFor: index,
+        ...responsePatch(null), requestPreview: isPreRequest ? null : requestPreview, selected: index, responseFor: index,
         responseTitle: block.title, running: true, message: 'Sending request…', runHistoryMessage: ''
       })
       try {
-        const isPreRequest = block.preRequest !== undefined
         const preparedSource = isPreRequest ? block.source : block.preparedSource ?? block.source
         const identitySource = requestIdentity(block)
         const runScope = projectScope ? { ...projectScope } : undefined
@@ -771,13 +772,17 @@ export function createController(
         const runHistory = 'result' in output ? output.history : undefined
         const runHistoryId = 'result' in output ? output.historyId : undefined
         const deliveredRequest = 'result' in output ? output.request : undefined
+        const deliveredVariables = 'result' in output ? output.requestVariables : undefined
         const capturedPreview = isPreRequest
-          ? deliveredRequest ? { text: requestText(deliveredRequest), environment: requestPreview.environment } : null
+          ? deliveredRequest ? {
+            text: requestText(deliveredRequest), environment: environmentLabel,
+            ...(deliveredVariables === undefined ? {} : { variables: deliveredVariables })
+          } : null
           : requestPreview
         let handlerMessage = ''
         let handlerOutput: HandlerOutput | null = null
         if (result.ok && block.responseHandler !== undefined) {
-          publish({ result, message: 'Running response handler…' })
+          publish({ result, requestPreview: capturedPreview, message: 'Running response handler…' })
           try {
             const outcome = runHandler ? await runHandler({
               script: block.responseHandler, body: result.body, status: result.status, truncated: result.truncated
@@ -806,7 +811,10 @@ export function createController(
         }
         if (generation === ownGeneration && !disposed) {
           // HTTP has finished. Cancel must not pretend it can undo an accepted cache write.
-          publish({ running: false, historyBusy: Boolean(history), result, completedAt: Date.now(), message: result.ok ? '' : result.message })
+          publish({
+            running: false, historyBusy: Boolean(history), result, requestPreview: capturedPreview,
+            completedAt: Date.now(), message: result.ok ? '' : result.message
+          })
           let record: ResponseRecord | undefined
           let historyMessage = ''
           if (history) {

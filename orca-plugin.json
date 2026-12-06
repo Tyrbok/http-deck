@@ -3,7 +3,7 @@
   "execution": "trusted-worker",
   "id": "http-requests",
   "name": "HTTP Deck",
-  "version": "0.6.3",
+  "version": "0.6.4",
   "description": "Run HTTP requests from .http files and inspect their responses inside Orca.",
   "repository": "https://github.com/Tyrbok/http-deck",
   "license": "MIT",

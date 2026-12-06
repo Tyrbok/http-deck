@@ -1,7 +1,8 @@
 # @http-file examples/pre-request-scripts.http
 # Manual demo for bounded inline pre-request scripts.
 # Opening this file never runs a script or sends HTTP; press Run on a card.
-# Select the "demo" environment to see its private message override the public one.
+# Select "demo" to use the fictional public message, or "No environment" to use the fallback.
+# A local private override is optional; see docs/USER-GUIDE.md. Never use real credentials here.
 # Runs containing a pre-request script are not saved to workspace History.
 
 @domain = httpbin.org

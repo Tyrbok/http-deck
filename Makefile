@@ -3,8 +3,6 @@ PLUGIN_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 PLUGIN_KEY := local.http-requests
 APPROVAL ?=
 FILE ?= $(PLUGIN_DIR)/examples/requests.http
-PUBLIC_REPO ?=
-SOURCE_COMMIT ?= HEAD
 
 .PHONY: help
 help: ## Show available targets
@@ -25,26 +23,6 @@ test: ## Run parser, HTTP, worker, editor and installer tests
 .PHONY: check
 check: validate test ## Validate, test and statically check the editor
 	@$(ORCA) plugin check "$(PLUGIN_DIR)"
-
-ifneq ($(wildcard $(PLUGIN_DIR)/scripts/export-public.test.mjs),)
-.PHONY: release/test
-release/test: ## Test the private public-export workflow using local repositories
-	@node --test "$(PLUGIN_DIR)/scripts/export-public.test.mjs"
-
-check: release/test
-endif
-
-ifneq ($(wildcard $(PLUGIN_DIR)/scripts/export-public.mjs),)
-.PHONY: release/export
-release/export: ## Export a committed candidate to a clean public repository; does not commit or publish
-	@test -n "$(PUBLIC_REPO)" || { echo "Set PUBLIC_REPO to the public repository root."; exit 2; }
-	@node "$(PLUGIN_DIR)/scripts/export-public.mjs" --source-commit "$(SOURCE_COMMIT)" --destination "$(PUBLIC_REPO)" --orca "$(ORCA)"
-
-.PHONY: release/entry
-release/entry: ## Print the release entry for the committed public candidate at HEAD
-	@test -n "$(PUBLIC_REPO)" || { echo "Set PUBLIC_REPO to the public repository root."; exit 2; }
-	@$(ORCA) plugin release-entry "$(PUBLIC_REPO)"
-endif
 
 .PHONY: dev/install
 dev/install: ## Register this folder and ask for approval in your terminal

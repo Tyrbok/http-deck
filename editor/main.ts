@@ -65,6 +65,7 @@ const executedRequestToggle = element<HTMLButtonElement>('executed-request-toggl
 const executedRequestCopy = element<HTMLButtonElement>('executed-request-copy')
 const executedRequestCopyStatus = element<HTMLSpanElement>('executed-request-copy-status')
 const requestEnvironment = element<HTMLParagraphElement>('request-environment')
+const requestVariableInfo = element<HTMLParagraphElement>('request-variable-info')
 const environmentPicker = element<HTMLDivElement>('environment-picker')
 const environmentTrigger = element<HTMLButtonElement>('environment-trigger')
 const environmentValue = element<HTMLSpanElement>('environment-value')
@@ -138,7 +139,7 @@ let responseAvailable = false
 let previousWorkspaceHistoryVisible = false
 let previousWorkspaceScopeKey = ''
 const executedRequestViewer = createRequestViewer(
-  executedRequest, executedRequestToggle, executedRequestCopy, writeClipboard, undefined, executedRequestCopyStatus
+  executedRequest, executedRequestToggle, executedRequestCopy, writeClipboard, requestVariableInfo, executedRequestCopyStatus
 )
 const workspaceHistoryRequestViewer = createRequestViewer(
   workspaceHistoryRequest, workspaceHistoryRequestToggle, workspaceHistoryRequestCopy, writeClipboard,
@@ -678,9 +679,10 @@ function render(state: EditorState) {
     identity: state.requestPreview,
     text: state.requestPreview.text,
     ...(state.requestPreview.variables === undefined ? {} : { variables: state.requestPreview.variables })
-  } : null, state.result
-    ? 'Request details are unavailable for this restored response. Run again to inspect the resolved request.'
-    : 'Run a request to inspect its captured request.')
+  } : null, state.running ? 'Waiting for the executed request…'
+    : state.result?.ok === false ? 'No request capture is available for this execution.'
+      : state.result ? 'Request details are unavailable for this restored response. Run again to inspect the resolved request.'
+        : 'Run a request to inspect its captured request.')
   const testsView = testsConsolePresentation(state.handlerOutput, state.handlerMessage)
   testsConsoleHistoryStatus.textContent = state.runHistoryMessage
   testsConsoleHistoryStatus.hidden = !state.runHistoryMessage

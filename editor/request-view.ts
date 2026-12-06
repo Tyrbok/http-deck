@@ -129,7 +129,9 @@ export function createRequestViewer(
   const updateInfo = () => {
     if (!info) return
     info.hidden = !capture || !legacy
-    info.textContent = capture && legacy ? 'Variable information is unavailable for this request.' : ''
+    info.textContent = capture && legacy
+      ? 'Variables could not be hidden individually. Use the eye button to show or hide the full captured request.'
+      : ''
   }
 
   const visibleText = () => {

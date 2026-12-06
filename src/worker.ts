@@ -2,7 +2,7 @@ import type { OrcaWorkerApi } from 'orca/worker'
 import type {} from './protocol'
 import { executeRequest, type HttpResult } from './http/transport'
 import {
-  extractPreRequest, hasNoLogDirective, parseRequest, requestFits,
+  extractPreRequest, hasNoLogDirective, parseRequest, parseRequestWithVariables, requestFits,
   withoutResponseHandlers
 } from './http/requests'
 import { createResponseStore, RESPONSE_CLEANUP_INTERVAL_MS } from './responses'
@@ -14,10 +14,12 @@ import { createEnvironmentPreferenceStore } from './environment-preference'
 import { randomUUID } from 'node:crypto'
 import { createHttpHistoryStore, HTTP_HISTORY_CLEANUP_INTERVAL_MS } from './http-history'
 import { requestCaptureText, validRequestVariableMap } from './http/request-variables'
-import { resolveRequest, resolveRequestWithVariables, type Variables } from './http/variables'
+import { resolveRequestWithVariables, type Variables } from './http/variables'
 import { preRequestContextFits } from './http/handler-contract'
+import type { HttpRunOutput } from './http/run-contract'
 
 type Transport = (source: string, signal: AbortSignal) => Promise<HttpResult>
+const MAX_RUN_OUTPUT_BYTES = 192 * 1024
 
 type ScheduleCleanup = (cleanup: () => Promise<void>) => () => void
 const scheduleCleanup: ScheduleCleanup = (cleanup) => {
@@ -142,7 +144,7 @@ export function createWorker(transport: Transport = executeRequest, schedule: Sc
             }
           }
           let requestSource = input.source
-          let request: ReturnType<typeof parseRequest> | undefined
+          let preRequestCapture: ReturnType<typeof parseRequestWithVariables> | undefined
           if (hasPreRequest) {
             if (!scope || !input.preRequestContext || !preRequestContextFits(input.preRequestContext)) {
               return {
@@ -152,6 +154,7 @@ export function createWorker(transport: Transport = executeRequest, schedule: Sc
             }
             controller.signal.throwIfAborted()
             let template: string
+            let beforeScript: ReturnType<typeof parseRequest>
             try {
               template = withoutResponseHandlers(preRequest.source)
               const base = Object.assign(
@@ -163,7 +166,7 @@ export function createWorker(transport: Transport = executeRequest, schedule: Sc
               )
               const before = resolveRequestWithVariables(template, base, { allowUnresolved: true }).text
               if (/^[ \t]*[<>][ \t]*\{%/m.test(before)) throw new Error('Inline scripts cannot be introduced by variables.')
-              request = parseRequest(before, { allowVariableReferences: true })
+              beforeScript = parseRequest(before, { allowVariableReferences: true })
             } catch {
               return {
                 result: {
@@ -173,8 +176,8 @@ export function createWorker(transport: Transport = executeRequest, schedule: Sc
                 history: noLog ? 'excluded' as const : 'not_saved' as const
               }
             }
-            const method = request.method
-            const origin = new URL(request.url).origin
+            const method = beforeScript.method
+            const origin = new URL(beforeScript.url).origin
             const outcome = await handlers.runPreRequest({
               script: preRequest.script,
               context: input.preRequestContext
@@ -208,11 +211,12 @@ export function createWorker(transport: Transport = executeRequest, schedule: Sc
                 input.preRequestContext.file,
                 outcome.variables
               )
-              requestSource = resolveRequest(template, variables)
-              if (/^[ \t]*[<>][ \t]*\{%/m.test(requestSource)) {
+              const expanded = resolveRequestWithVariables(template, variables)
+              if (/^[ \t]*[<>][ \t]*\{%/m.test(expanded.text)) {
                 throw new Error('Inline scripts cannot be introduced by variables.')
               }
-              request = parseRequest(requestSource)
+              preRequestCapture = parseRequestWithVariables(expanded.text, expanded.ranges)
+              const { request } = preRequestCapture
               if (request.method !== method || new URL(request.url).origin !== origin) {
                 throw new Error('Inline request scripts cannot change the request method or origin.')
               }
@@ -237,11 +241,17 @@ export function createWorker(transport: Transport = executeRequest, schedule: Sc
             controller.signal.throwIfAborted()
           }
           const result = await transport(requestSource, controller.signal)
-          if (hasPreRequest) {
-            return {
-              result, history: noLog ? 'excluded' as const : 'not_saved' as const,
-              ...(request ? { request } : {})
+          if (preRequestCapture) {
+            const { request, variables: requestVariables } = preRequestCapture
+            const output: HttpRunOutput = { result, history: noLog ? 'excluded' : 'not_saved', request }
+            if (requestVariables !== undefined) {
+              const withVariables = { ...output, requestVariables }
+              // Keep the response and capture when the optional map would overflow the bridge.
+              if (new TextEncoder().encode(JSON.stringify(withVariables)).byteLength <= MAX_RUN_OUTPUT_BYTES) {
+                return withVariables
+              }
             }
+            return output
           }
           if (!result.ok) return { result, history: noLog ? 'excluded' as const : 'not_saved' as const }
           if (noLog) return { result, history: 'excluded' as const }

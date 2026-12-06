@@ -1,7 +1,7 @@
 import { assert, mockEditorHost, mockHost, mountWorker, test } from 'orca/testing'
 import { createWorker } from './worker'
 import { withServer } from '../tests/server'
-import type { HttpResult } from './http/transport'
+import { MAX_RESPONSE_BYTES, type HttpResult } from './http/transport'
 import { response } from '../tests/response-fixture'
 import type { PluginBridgeApi } from 'orca/host'
 import { createHistory } from '../editor/history'
@@ -12,6 +12,8 @@ import { memoryStorage } from '../tests/response-fixture'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { withProjectFixture } from '../tests/project-fixture'
 import type { PreRequestContext } from './http/handler-contract'
+import { requestCaptureText } from './http/request-variables'
+import { requestViewText } from '../editor/request-view'
 
 const answer: HttpResult = {
   ok: true, status: 200, statusText: 'OK', durationMs: 1,
@@ -137,19 +139,29 @@ test('a pre-request script resolves the bounded request once and never writes pe
         '> {% client.test("memory only", () => {}); %}'
       ].join('\n')
       const output = await worker.request('http.run', { source, scope, environment: 'development', preRequestContext })
-      assert.deepEqual(output, {
-        result: answer,
-        history: 'excluded',
-        request: {
-          method: 'POST',
-          url: 'https://file.fixture.test/items/run-id?mode=run-value',
-          headers: [
-            ['X-Env', 'private-token'], ['X-File', 'file-value'], ['X-Global', 'global-value'],
-            ['Content-Type', 'application/json']
-          ],
-          body: '{"id":"run-id","token":"private-token"}\n'
-        }
+      assert.deepEqual(output.result, answer)
+      assert.equal(output.history, 'excluded')
+      assert.deepEqual(output.request, {
+        method: 'POST',
+        url: 'https://file.fixture.test/items/run-id?mode=run-value',
+        headers: [
+          ['X-Env', 'private-token'], ['X-File', 'file-value'], ['X-Global', 'global-value'],
+          ['Content-Type', 'application/json']
+        ],
+        body: '{"id":"run-id","token":"private-token"}\n'
       })
+      assert.ok(output.request && output.requestVariables)
+      const capture = requestCaptureText(output.request)
+      assert.equal(requestViewText(capture, output.requestVariables, []), [
+        'POST https://{{host}}/items/{{id}}?mode={{runOnly}}',
+        'X-Env: {{envValue}}',
+        'X-File: {{fileOnly}}',
+        'X-Global: {{globalOnly}}',
+        'Content-Type: application/json',
+        '',
+        '{"id":"{{id}}","token":"{{envValue}}"}\n'
+      ].join('\n'))
+      assert.equal(requestViewText(capture, output.requestVariables, output.requestVariables.map(() => true)), capture)
       assert.deepEqual(sent, [
         'POST https://file.fixture.test/items/run-id?mode=run-value\n' +
         'X-Env: private-token\nX-File: file-value\nX-Global: global-value\nContent-Type: application/json\n\n' +
@@ -161,6 +173,45 @@ test('a pre-request script resolves the bounded request once and never writes pe
       const noScope = await worker.request('http.run', { source, preRequestContext })
       assert.equal(noScope.result.ok, false)
       assert.equal(sent.length, 1)
+    } finally {
+      await worker.deactivate()
+    }
+  })
+})
+
+test('pre-request results without substitutions show the literal request, and large results preserve the capture without mask metadata', async () => {
+  await withProjectFixture(async (root) => {
+    const host = mockHost({ capabilities: ['workspace:read'] })
+    host.respond('workspace.readContext', { workspaceId: 'fixture', branch: 'test', displayName: 'Fixture', terminals: [] })
+    host.respond('workspace.list', {
+      workspaces: [{ id: 'fixture', path: root, hostId: 'local', kind: 'folder', name: 'Fixture', branch: null }],
+      truncated: false
+    })
+    const largeAnswer = { ...answer, body: 'x'.repeat(MAX_RESPONSE_BYTES) }
+    const worker = await mountWorker(createWorker(async () => largeAnswer), { host })
+    try {
+      const project = await worker.request('http.environments.read', { workspaceId: 'fixture' })
+      assert.ok(project.ok)
+      const input = {
+        scope: project.scope,
+        preRequestContext: { globals: {}, file: {}, environment: { public: {}, private: {} } }
+      }
+      const literal = await worker.request('http.run', {
+        ...input,
+        source: '< {% request.variables.set("value", "unused"); %}\nGET https://fixture.test/items'
+      })
+      assert.deepEqual(literal.result, largeAnswer)
+      assert.deepEqual(literal.requestVariables, [])
+
+      const count = 2700
+      const large = await worker.request('http.run', {
+        ...input,
+        source: '< {% request.variables.set("value", "x"); %}\nPOST https://fixture.test/items\n\n' + '{{value}}'.repeat(count)
+      })
+      assert.deepEqual(large.result, largeAnswer)
+      assert.equal(large.request?.body, 'x'.repeat(count))
+      assert.equal(large.requestVariables, undefined)
+      assert.equal(large.history, 'not_saved')
     } finally {
       await worker.deactivate()
     }
@@ -323,7 +374,12 @@ test('the editor runs a pre-script only on Run, shows its immutable transport ca
         const capturedPreview = controller.state.requestPreview
         assert.equal(capturedPreview?.text, `GET http://${new URL(url).host}/items/old-token`)
         assert.equal(capturedPreview?.environment, 'development')
-        assert.equal(controller.state.requestPreview?.variables, undefined)
+        assert.ok(capturedPreview?.variables)
+        assert.equal(requestViewText(capturedPreview.text, capturedPreview.variables, []), 'GET http://{{host}}/items/{{path}}')
+        assert.equal(
+          requestViewText(capturedPreview.text, capturedPreview.variables, [false, true]),
+          'GET http://{{host}}/items/old-token'
+        )
         assert.deepEqual(controller.state.handlerOutput?.tests, [{ name: 'response path', status: 'passed' }])
         assert.deepEqual(controller.state.handlerOutput?.logs, ['post-handler'])
         assert.deepEqual(await worker.request('http.history.list', { scope: scopeResult.scope }), [])
@@ -337,6 +393,7 @@ test('the editor runs a pre-script only on Run, shows its immutable transport ca
         assert.equal(httpCalls, 1)
         assert.equal(controller.state.requestPreview?.text, capturedPreview?.text)
         assert.equal(controller.state.requestPreview?.environment, capturedPreview?.environment)
+        assert.deepEqual(controller.state.requestPreview?.variables, capturedPreview.variables)
         assert.equal(controller.state.stale, true)
 
         await controller.select(0)

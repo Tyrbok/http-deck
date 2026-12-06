@@ -365,7 +365,7 @@ function projectVariableRanges(
   return validRequestVariableMap(text, mapped) ? mapped : undefined
 }
 
-function parseRequestWithVariables(source: string, ranges: RequestVariableRange[]) {
+export function parseRequestWithVariables(source: string, ranges: RequestVariableRange[]) {
   const request = parseRequest(source)
   return { request, variables: projectVariableRanges(source, request, ranges) }
 }

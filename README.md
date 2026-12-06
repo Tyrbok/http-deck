@@ -10,10 +10,6 @@ Requires Orca Desktop `1.4.274` or later.
 
 ## Screenshots
 
-### Response
-
-![The Response tab shows a previous result with a 200 OK status, an elapsed time, and a JSON body.](images/response.png)
-
 ### Request
 
 ![The Request tab shows a POST with headers and a JSON body, with variable values hidden.](images/request.png)
@@ -49,7 +45,7 @@ This registers the development folder in Orca. It does not install a published r
 make dev/editor FILE=examples/pre-request-scripts.http
 ```
 
-In the script demo, select **demo** or **No environment**. Run “Prepare a request…” first, then “A new request…” to see that variables created by the first run do not carry over. File variables take precedence over environment values; remove the corresponding file declarations if you want to test those values.
+In the script demo, select **No environment** or **demo** with fictional values. Run “Prepare a request…” first, then “A new request…” to see that variables created by the first run do not carry over. See the [user guide](docs/USER-GUIDE.md#examples) for the optional local override.
 
 The examples use fictional data and contact public services such as httpbin.org and Random Number API only when you click **Run**. Do not send real secrets.
 
@@ -64,6 +60,8 @@ The examples use fictional data and contact public services such as httpbin.org 
 ## Security and data
 
 HTTP Deck uses the `trusted-worker` profile. The worker runs Node with your user account’s access to the machine; **it is not a sandbox**. Review the `workspace:read` and `storage:own` permissions in Orca and approve them only if you trust the code. For environment discovery, the worker reads only the supported JSON files inside the active local workspace root. Requests run on the worker host and only after you click **Run**.
+
+Before clicking **Run** on a `.http` file, review its destination and any inline script. A pre-request script can read values from the selected environment, including private values, and put them in the outgoing request. Use **No environment** or a fictional environment for demos.
 
 The latest response per card stays in memory. Separately, **History** can save the request, HTTP response, and any handler tests and string logs after an explicit **Run**. Runs with pre-request scripts, runs marked `@no-log`, transport failures, and cancellations are not saved. History is scoped to the verified workspace and local root. Entries are not tied to `.http` files or restored to cards. They expire after 30 days and are subject to storage limits. Orca does not document storage quotas or guarantee encryption for `orca.storage`.
 

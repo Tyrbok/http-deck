@@ -255,7 +255,7 @@ test('rejects unsafe URLs, malformed headers and transport-managed headers', () 
   for (const text of [
     'GET file:///etc/passwd',
     'GET /posts/1',
-    'GET https://user:secret@example.com',
+    'GET https://user:secret@example.test',
     'GET https://example.com\nHost: other.example',
     'POST https://example.com\nContent-Length: 1',
     'GET https://example.com\nHeader without colon',

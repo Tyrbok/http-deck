@@ -89,6 +89,8 @@ Only **Run** executes the block, once before sending a single request. Opening, 
 
 The method and origin (scheme, host, and port) must resolve before the script runs and cannot be changed by it. The worker validates the resulting request again before sending. Runs with pre-request scripts and any response handler output stay in memory and are not saved in **History**. **Request** reflects the captured execution: changing the environment or other inputs can mark the result as stale, but does not rebuild the capture or rerun the script.
 
+Review the destination and script before clicking **Run**. An inline pre-request script can include values from the selected environment, including private values, in the outgoing request to that destination. **No environment** prevents it from reading environment values.
+
 Open [`examples/pre-request-scripts.http`](../examples/pre-request-scripts.http) for a fictional demo with two isolated runs. It contacts httpbin.org only when you click **Run**.
 
 ## Session variables across files
@@ -143,10 +145,18 @@ The handler requires complete, valid JSON regardless of `Content-Type`. It can r
 
 ## Examples
 
-- [`examples/requests.http`](../examples/requests.http) includes six echo requests and a two-request sequence that gets a number from Random Number API, saves it as a string, and sends it to httpbin.org. The first six use fictional file variables; remove those declarations to use environment values instead. When the repository root is the workspace, the file’s location directive makes the demo JSON files in `examples/` discoverable.
+- [`examples/requests.http`](../examples/requests.http) includes six example requests and a two-request sequence that gets a number from Random Number API, saves it as a string, and sends it to httpbin.org. The first six use fictional file variables. When the repository root is the workspace, the file’s location directive makes the public demo JSON in `examples/` discoverable.
 
 - [`examples/response-handler-tests.http`](../examples/response-handler-tests.http) demonstrates `client.test`, `client.assert`, `client.log`, `console.log`, and `client.exit`. It includes a passing test, an intentional assertion failure, and a test that is left unrun. Click **Run** on each card and inspect **Tests & Console**.
 
-- [`examples/pre-request-scripts.http`](../examples/pre-request-scripts.http) demonstrates `request.variables.get/set`, `request.environment.get`, private environment precedence, and isolation between runs.
+- [`examples/pre-request-scripts.http`](../examples/pre-request-scripts.http) demonstrates `request.variables.get/set`, `request.environment.get`, and isolation between runs. With the repository root as the workspace, choose **demo** to use `hello-from-public`, or **No environment** to use the fallback.
+
+To try private precedence, create `examples/http-client.private.env.json` locally if it does not already exist. Use only a fictional value; the file is ignored by Git and not included with the demo:
+
+```json
+{"demo":{"message":"hello-from-local-demo"}}
+```
+
+Click **Reload**, select **demo**, and run the first script example. The echo service receives `hello-from-local-demo` instead of `hello-from-public`.
 
 The examples contact public third-party services only when you click **Run**. Never send real secrets. Automated tests use their own fixtures; they do not depend on these services or the editable demo JSON files.
