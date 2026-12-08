@@ -14,6 +14,8 @@ const result = await build({
   platform: 'node',
   format: 'cjs',
   target: 'node20',
+  // Do not depend on editor typings generated under the ignored .orca directory.
+  tsconfigRaw: { compilerOptions: {} },
   nodePaths: [resolve('.orca/quickjs-packaging/node_modules')],
   metafile: true,
   minify: true,

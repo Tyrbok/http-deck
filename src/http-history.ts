@@ -495,6 +495,39 @@ export function createHttpHistoryStore(storage: Storage, now = Date.now) {
         }
       })
     },
+    sameEndpoint(scope: EnvironmentScope, id: string, check: Authorize, signal: AbortSignal): Promise<string[] | null> {
+      return serial(async () => {
+        const hash = scopeHash(scope)
+        if (!validId(id)) throw failure()
+        await authorize(check)
+        // This lookup is read-only. Ignore expired metadata without pruning it.
+        const index = await readIndex()
+        await authorize(check)
+        const entries = index.workspaces.find((item) => item.scope === hash)?.entries ?? []
+        const unexpired = (entry: IndexedEntry) => entry.completedAt > now() - HTTP_HISTORY_RETENTION_MS
+        const anchor = entries.find((entry) => entry.id === id && unexpired(entry))
+        if (!anchor) return null
+        const endpoint = async (meta: IndexedEntry) => {
+          signal.throwIfAborted()
+          const entry = await entryFor(hash, meta.id, meta.bytes)
+          return entry ? { method: entry.request.method, url: entry.request.url } : null
+        }
+        const reference = await endpoint(anchor)
+        const matches: IndexedEntry[] = []
+        if (reference) {
+          // Scan at most the indexed workspace quota, one stored record at a
+          // time. Only opaque IDs leave the worker; no endpoint index is saved.
+          for (const meta of entries) {
+            if (meta.id === id || meta.method !== reference.method || !unexpired(meta)) continue
+            const candidate = await endpoint(meta)
+            if (candidate?.method === reference.method && candidate.url === reference.url) matches.push(meta)
+          }
+        }
+        await authorize(check)
+        signal.throwIfAborted()
+        return reference && unexpired(anchor) ? matches.filter(unexpired).map((entry) => entry.id) : null
+      })
+    },
     add(
       scope: EnvironmentScope,
       id: string,

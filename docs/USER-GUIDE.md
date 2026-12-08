@@ -26,6 +26,18 @@ History is **shared by editors with the same verified workspace and local root**
 
 Entries expire **30 days after the run**. History keeps up to **50 entries per workspace**, subject to other limits on bytes, entries, and workspaces. If a capture does not fit, the card keeps its immediate result and shows a warning rather than silently trimming it. If handler output does not fit, the HTTP capture can remain in History without the tests or logs, and the editor shows a warning. **Clear History** asks for confirmation and clears persistent history only for the active workspace. It does not affect other workspaces, the environment preference, globals, or card responses.
 
+### Compare saved responses
+
+1. In **History**, open a saved entry and choose **Compare responses**. At least two saved entries are required. The response you opened stays on the left.
+2. **Compare with** lists other runs with the same method and exact resolved URL, including its query string. HTTP Deck selects the most recent earlier match if there is one. Changing the selection updates the comparison automatically. Choose **Show all** to compare with any other response in the workspace.
+3. Check both HTTP statuses and durations. In the body, `−` marks lines from the left and `+` marks lines from the right. Choose **Back to History** to return to the entry inspector.
+
+The endpoint filter does not compare request bodies or headers, show URLs, or link runs to `.http` files. If there is no earlier match, no response is selected automatically.
+
+**Raw** compares the captured body text as-is, including whitespace and line endings. If both bodies are complete, valid JSON and fit the formatting budget, choose **Pretty JSON** to adjust indentation before comparing. This changes only whitespace outside strings, without reordering keys or changing values. **Only formatting differs** means the original bodies are different but the formatted text matches. You can switch back to **Raw** at any time.
+
+A **Truncated preview** badge means only the available text is compared. When a line diff is too large to compute or display, the view shows both bodies without highlighting differences. Comparing does not send requests, run scripts, change Source, or save the comparison.
+
 ### Privacy
 
 History can contain tokens, cookies, secrets in URLs, headers, or bodies, sensitive test and log output, and personal data. It uses `orca.storage`, which Orca does not document as encrypted. Add `# @no-log` or `// @no-log` as a leading comment in the request block **before clicking Run** to exclude the entire run, including handler tests and logs. It does not remove older entries. An excluded run keeps its response and handler output only for the session.

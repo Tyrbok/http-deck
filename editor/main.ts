@@ -20,6 +20,7 @@ import {
 import { createRequestViewer } from './request-view'
 import { requestText } from './request'
 import { createResultTabState } from './result-tabs'
+import { createHistoryComparisonView } from './history-comparison-view'
 
 function element<T extends Element>(id: string): T {
   const found = document.getElementById(id)
@@ -83,6 +84,8 @@ const workspaceHistoryToggle = element<HTMLButtonElement>('workspace-history-tog
 const workspaceHistoryClose = element<HTMLButtonElement>('workspace-history-close')
 const editorNormalView = element<HTMLDivElement>('editor-normal-view')
 const workspaceHistoryPanel = element<HTMLSectionElement>('workspace-history')
+const workspaceHistoryContent = element<HTMLDivElement>('workspace-history-content')
+const openHistoryComparison = element<HTMLButtonElement>('open-history-comparison')
 const workspaceHistoryCount = element<HTMLSpanElement>('workspace-history-count')
 const clearHistory = element<HTMLButtonElement>('clear-history')
 const workspaceHistoryStatus = element<HTMLParagraphElement>('workspace-history-status')
@@ -135,6 +138,24 @@ let historyButtons: HTMLButtonElement[] = []
 let previousResult: EditorState['result'] | undefined
 let cards: { container: HTMLElement; button: HTMLButtonElement; number: HTMLSpanElement }[] = []
 let controller: ReturnType<typeof createController> | undefined
+const renderHistoryComparison = createHistoryComparisonView({
+  panel: element('history-comparison'),
+  baseline: element('comparison-baseline'),
+  comparison: element('comparison-target'),
+  filter: element('history-comparison-filter'),
+  filterScope: element('history-comparison-scope'),
+  exit: element('close-history-comparison'),
+  notice: element('history-comparison-notice'),
+  columns: element('history-comparison-columns'),
+  format: element('history-comparison-format'),
+  raw: element('comparison-raw'),
+  pretty: element('comparison-pretty')
+}, {
+  pick: (id) => { void controller?.chooseHistoryComparisonEntry(id) },
+  setShowAll: (showAll) => { void controller?.setHistoryComparisonShowAll(showAll) },
+  exit: () => controller?.closeHistoryComparison()
+})
+let historyComparisonVisible = false
 let responseAvailable = false
 let previousWorkspaceHistoryVisible = false
 let previousWorkspaceScopeKey = ''
@@ -451,6 +472,16 @@ function render(state: EditorState) {
   }
   clearHistory.disabled = !state.workspaceHistoryVisible || !state.workspaceHistoryEntries.length ||
     state.workspaceHistoryBusy || state.workspaceHistoryClearing || state.running
+  const historyReady = state.workspaceHistoryReady && !state.workspaceHistoryBusy && !state.workspaceHistoryClearing
+  const comparisonVisible = Boolean(state.historyComparison)
+  workspaceHistoryContent.hidden = comparisonVisible
+  openHistoryComparison.hidden = comparisonVisible || state.workspaceHistoryEntries.length < 2
+  openHistoryComparison.disabled = !historyReady || state.workspaceHistoryDetail?.id !== state.workspaceHistorySelectedId
+  renderHistoryComparison(state.historyComparison, state.workspaceHistoryEntries, historyReady)
+  if (historyComparisonVisible && !comparisonVisible && state.workspaceHistoryVisible) {
+    (openHistoryComparison.hidden || openHistoryComparison.disabled ? workspaceHistoryClose : openHistoryComparison).focus()
+  }
+  historyComparisonVisible = comparisonVisible
   const historyUnavailable = state.workspaceHistoryMessage.startsWith('History is unavailable') ||
     state.workspaceHistoryMessage.startsWith('Could not load history')
   workspaceHistoryCount.textContent = !state.workspaceHistoryReady ? 'Loading…'
@@ -866,6 +897,7 @@ if (!orca.document) {
   })
   workspaceHistoryToggle.addEventListener('click', () => controller?.toggleWorkspaceHistory())
   workspaceHistoryClose.addEventListener('click', () => controller?.toggleWorkspaceHistory())
+  openHistoryComparison.addEventListener('click', () => { void controller?.openHistoryComparison() })
   clearHistory.addEventListener('click', () => {
     if (!clearHistory.disabled && !clearHistoryDialog.open) clearHistoryDialog.showModal()
   })
@@ -874,5 +906,8 @@ if (!orca.document) {
     clearHistoryDialog.close()
     void controller?.clearWorkspaceHistory()
   })
-  window.addEventListener('pagehide', () => controller?.dispose(), { once: true })
+  window.addEventListener('pagehide', () => {
+    controller?.dispose()
+    renderHistoryComparison(null, [], false)
+  }, { once: true })
 }

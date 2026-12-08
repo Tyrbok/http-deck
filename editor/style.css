@@ -123,11 +123,13 @@ h2 { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; margin: 
 .workspace-history { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .workspace-history[hidden] { display: none; }
 .history-heading span { margin-left: auto; }
-.history-heading #clear-history { flex-shrink: 0; padding: 5px 9px; font-size: 10px; }
+.history-heading { flex-wrap: wrap; }
+.history-heading #clear-history, .history-compare-action { flex-shrink: 0; padding: 5px 9px; font-size: 10px; }
 .history-heading .history-close { margin-left: 4px; }
 .history-status { flex-shrink: 0; margin: 0; padding: 8px 16px; color: var(--quiet); font-size: 11px; }
 .history-status:empty { display: none; }
 .workspace-history-content { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(130px, .72fr) minmax(0, 1.28fr); }
+.workspace-history-content[hidden], .history-comparison[hidden] { display: none; }
 .workspace-history-list { min-height: 0; overflow: auto; padding: 8px; border-right: 1px solid var(--line); }
 .workspace-history-list:empty::before { display: block; content: "No saved requests."; padding: 14px 8px; color: var(--quiet); font-size: 11px; text-align: center; }
 .history-entry { display: flex; flex-direction: column; width: 100%; gap: 4px; margin-bottom: 6px; padding: 9px; text-align: left; background: transparent; }
@@ -162,6 +164,51 @@ h2 { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; margin: 
 .history-test-status[data-status="passed"] { color: color-mix(in srgb, #27996c 85%, var(--orca-foreground)); }
 .history-test-status[data-status="failed"] { color: color-mix(in srgb, #d65858 85%, var(--orca-foreground)); }
 .history-test-status[data-status="not-run"] { color: var(--quiet); }
+.history-comparison { flex: 1; display: block; padding: 12px 16px 16px; overflow: auto; }
+.comparison-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.comparison-heading h3 { margin: 0; font-size: 12px; font-weight: 600; }
+.comparison-form { display: grid; align-items: end; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.comparison-picker { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+.comparison-form label, .comparison-anchor { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; color: var(--quiet); font-size: 11px; }
+.comparison-scope { margin-left: 5px; font-size: 10px; }
+.comparison-anchor p {
+  margin: 0; min-height: 30px; padding: 6px 0; color: var(--orca-foreground); overflow-wrap: anywhere;
+}
+.comparison-form button { min-height: 30px; }
+.comparison-form select {
+  width: 100%; min-width: 0; height: 30px; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px;
+  color: var(--orca-foreground); background: var(--orca-background); font-size: 11px; text-overflow: ellipsis;
+}
+.comparison-form select:disabled { opacity: .5; cursor: not-allowed; }
+.comparison-format { display: flex; flex-wrap: wrap; gap: 5px 16px; min-width: 0; margin: 12px 0 0; padding: 0; border: 0; }
+.comparison-format[hidden] { display: none; }
+.comparison-format legend { padding: 0 0 4px; color: var(--quiet); font-size: 10px; }
+.comparison-format label { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; }
+.comparison-format input { margin: 0; accent-color: var(--orca-primary); }
+.comparison-notice { margin: 12px 0 8px; color: var(--quiet); font-size: 11px; overflow-wrap: anywhere; }
+.comparison-notice:empty { display: none; }
+.comparison-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.comparison-column {
+  display: grid; grid-template-rows: subgrid; grid-row: span 3; gap: 0;
+  border: 1px solid var(--line); border-radius: 5px; background: color-mix(in srgb, var(--orca-foreground) 3%, var(--orca-background));
+}
+.comparison-column-heading { grid-row: 1; padding: 8px 10px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.comparison-column-heading h3 { margin: 0 0 4px; font-size: 10px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.comparison-response-meta { display: flex; flex-wrap: wrap; gap: 2px 8px; margin: 0; font: 11px/1.5 var(--orca-font-mono, monospace); }
+.comparison-response-date, .comparison-empty { margin: 2px 0 0; color: var(--quiet); font-size: 10px; }
+.comparison-empty { grid-row: 2; padding: 5px 10px; }
+.comparison-code { grid-row: 3; min-width: 0; overflow-x: auto; outline-offset: -2px; font: 11px/1.7 var(--orca-font-mono, monospace); }
+.comparison-raw { max-height: min(60vh, 560px); overflow: auto; }
+.comparison-raw pre { padding: 7px 10px; overflow: visible; white-space: pre; font: inherit; }
+.comparison-line { display: flex; align-items: baseline; min-width: 100%; width: max-content; min-height: 1.7em; }
+.comparison-line code { white-space: pre; font: inherit; tab-size: 2; }
+.comparison-number, .comparison-sign { flex: 0 0 auto; color: var(--quiet); user-select: none; }
+.comparison-number { width: 4ch; text-align: right; }
+.comparison-sign { width: 3ch; text-align: center; }
+.comparison-gap { background: color-mix(in srgb, var(--orca-foreground) 4%, transparent); }
+.comparison-removed { background: color-mix(in srgb, #d65858 16%, transparent); }
+.comparison-added { background: color-mix(in srgb, #27996c 17%, transparent); }
+.comparison-line-mark { padding: 0 1ch; margin-left: 1ch; color: var(--quiet); font-size: 10px; user-select: none; }
 #clear-history-dialog { width: min(440px, calc(100vw - 32px)); padding: 0 20px 18px; border: 1px solid var(--line); border-radius: 8px; color: var(--orca-foreground); background: var(--orca-background); box-shadow: 0 16px 60px #0005; font-size: 12px; line-height: 1.6; }
 #clear-history-dialog::backdrop { background: #0007; }
 .history-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
@@ -288,4 +335,9 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5p
   .workspace-history-content { grid-template-columns: minmax(105px, .6fr) minmax(0, 1.4fr); }
   .workspace-history-list { padding: 5px; }
   .history-entry { padding: 7px; }
+}
+@media (max-width: 540px) {
+  .comparison-form, .comparison-columns { grid-template-columns: minmax(0, 1fr); }
+  .comparison-column { display: block; }
+  .comparison-gap { display: none; }
 }

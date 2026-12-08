@@ -25,6 +25,7 @@ declare module 'orca' {
     'http.response.identify': { input: { sources: string[] }; output: string[] }
     'http.history.list': { input: { scope: EnvironmentScope }; output: HistoryEntry[] }
     'http.history.get': { input: { scope: EnvironmentScope; id: string }; output: HistoryDetail | null }
+    'http.history.sameEndpoint': { input: { scope: EnvironmentScope; id: string }; output: string[] | null }
     'http.history.output': { input: { scope: EnvironmentScope; id: string; output: HandlerOutput }; output: boolean }
     'http.history.clear': { input: { scope: EnvironmentScope }; output: { cleared: number; cleanupIncomplete: boolean } }
   }

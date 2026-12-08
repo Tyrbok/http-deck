@@ -56,6 +56,58 @@ test('history stores distinct executions per verified workspace and returns deta
   assert.equal([...storage.values.keys()].some((key) => key.startsWith('responses.v1.')), false)
 })
 
+test('same-endpoint lookup returns only opaque IDs for the exact method and URL in the verified root', async () => {
+  const storage = memoryStorage()
+  let now = 1_800_000_000_000
+  const store = createHttpHistoryStore(storage, () => now)
+  const otherRoot = { ...scope, rootKey: 'b'.repeat(64) }
+  await store.add(scope, id(1), capture(now), authorize)
+  await store.add(scope, id(2), {
+    ...capture(now), request: { ...request, body: '{"name":"Grace"}', environment: 'preview' }
+  }, authorize)
+  await store.add(scope, id(3), { ...capture(now), request: { ...request, method: 'PUT' } }, authorize)
+  await store.add(scope, id(4), { ...capture(now), request: { ...request, url: `${request.url}&page=2` } }, authorize)
+  await store.add(scope, id(5), { ...capture(now), request: { ...request, url: request.url.replace('users', 'teams') } }, authorize)
+  await store.add(otherScope, id(6), capture(now), authorize)
+  await store.add(otherRoot, id(7), capture(now), authorize)
+  await store.add(scope, id(8), capture(now - HTTP_HISTORY_RETENTION_MS + 1), authorize)
+  now += 1
+  const snapshot = JSON.stringify([...storage.values])
+  const signal = new AbortController().signal
+  assert.deepEqual(await store.sameEndpoint(scope, id(1), authorize, signal), [id(2)])
+  assert.deepEqual(await store.sameEndpoint(scope, id(3), authorize, signal), [])
+  assert.equal(await store.sameEndpoint(scope, id(8), authorize, signal), null)
+  assert.equal(await store.sameEndpoint(otherScope, id(1), authorize, signal), null)
+  assert.equal(await store.sameEndpoint(otherRoot, id(1), authorize, signal), null)
+  assert.equal(JSON.stringify([...storage.values]), snapshot)
+})
+
+test('cancelled or no longer verified endpoint lookups cannot return stale IDs', async () => {
+  const storage = memoryStorage()
+  const now = 1_800_000_000_000
+  const abort = new AbortController()
+  const reads: string[] = []
+  let intercept = false
+  const store = createHttpHistoryStore({
+    ...storage,
+    async get(key) {
+      if (intercept) {
+        reads.push(key)
+        if (key.endsWith(id(2))) abort.abort()
+      }
+      return storage.get(key)
+    }
+  }, () => now)
+  for (const n of [1, 2, 3]) await store.add(scope, id(n), capture(now), authorize)
+  intercept = true
+  await assert.rejects(store.sameEndpoint(scope, id(1), authorize, abort.signal))
+  assert.equal(reads.some((key) => key.endsWith(id(3))), false)
+  let checks = 0
+  await assert.rejects(store.sameEndpoint(scope, id(1), async () => {
+    if (++checks === 3) throw new Error('fictional scope changed')
+  }, new AbortController().signal), (error: Error) => error instanceof HistoryStoreError && error.code === 'scope_changed')
+})
+
 test('history remains readable after store recreation and keeps full captures unchanged', async () => {
   const storage = memoryStorage()
   const now = 1_800_000_000_000

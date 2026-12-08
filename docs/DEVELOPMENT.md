@@ -6,11 +6,11 @@
 - `orca` on your `PATH`.
 - `make`.
 
-Orca transpiles TypeScript. Loading the plugin does not require npm or a build: the QuickJS/WASM runtime is bundled in `vendor/`. The test kit uses the available Node runtime or the one bundled with Orca.
+Orca transpiles TypeScript. A distributed checkout already includes the QuickJS/WASM runtime in `vendor/`, so it does not need npm or a build. The test kit uses the available Node runtime or the one bundled with Orca.
 
-### Update the bundled runtime
+### Build the runtime for development
 
-You only need Node 20+ and npm if you change `src/http/handler-thread.ts`, its contract, or the pinned engine versions:
+If your source checkout does not include `vendor/quickjs.wasm`, build the runtime before running `make check` or loading the plugin. Rebuild it when the handler thread, its bundled modules, or the pinned dependencies change. This step requires Node 20+ and npm:
 
 ```sh
 npm run vendor:setup
@@ -18,9 +18,9 @@ npm run vendor:quickjs
 make check
 ```
 
-Setup installs from the lockfile only under `.orca/quickjs-packaging`, with a local cache, npm scripts disabled, and no `.bin` symlinks. Do not run `npm install` or `npm ci` at the repository root: Orca inspects the folder contents, including symlinks in tool directories.
+Setup installs from the lockfile only under `.orca/quickjs-packaging`, with a local cache, npm scripts disabled, and no `.bin` symlinks. Do not run `npm install` or `npm ci` at the repository root: Orca inspects the folder contents, including symlinks in tool directories. `make check` and plugin activation never install npm dependencies.
 
-The esbuild packager generates `vendor/quickjs-worker.cjs`, copies `quickjs.wasm`, and preserves the engine and bindings’ MIT notices. Commit those artifacts and `package-lock.json`, never `node_modules/`. These are packaging tools, not an editor build. QuickJS and the packager are pinned; review dependency updates and rerun the isolation tests. The upstream bindings project notes that it has not been audited. Isolation does not replace dependency review.
+The packager generates `vendor/quickjs-worker.cjs`, copies `quickjs.wasm`, and preserves the engine and bindings’ MIT notices. Keep `package-lock.json` with the source and include the generated files in the distribution only. Never commit `node_modules/`. Review pinned dependency updates and rerun the isolation tests. The upstream bindings project notes that it has not been audited. Isolation does not replace dependency review.
 
 ## Local workflow
 
@@ -78,6 +78,7 @@ This validates the manifest, tests the parser, HTTP transport, worker, editor co
 - `src/environment-preference.ts` and `editor/environment-preference.ts`: workspace/root environment preference, write queue, and synchronization across views.
 - `scripts/`: development installer and its tests.
 - `examples/`: demo requests and JSON with fictional data.
+- `docs/images/`: cover and screenshots shared by the README and marketplace listing.
 - `docs/USER-GUIDE.md`: user-facing behavior and settings.
 
 ## Security and storage

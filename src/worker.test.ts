@@ -444,6 +444,13 @@ test('explicit HTTP runs persist unique resolved request/response pairs only in 
       assert.equal(entries.length, 2)
       assert.notEqual(entries[0].id, entries[1].id)
       assert.equal(entries[0].status, 503)
+      const beforeLookup = JSON.stringify(host.data().storage)
+      assert.deepEqual(await worker.request('http.history.sameEndpoint', { scope: project.scope, id: first.historyId }), [second.historyId])
+      await assert.rejects(worker.request('http.history.sameEndpoint', {
+        scope: { ...project.scope, workspaceId: 'other-fixture' }, id: first.historyId
+      }))
+      assert.equal(JSON.stringify(host.data().storage), beforeLookup)
+      assert.deepEqual(sent, [source, source])
       const detail = await worker.request('http.history.get', { scope: project.scope, id: first.historyId })
       assert.deepEqual(detail?.request, {
         method: 'POST', url: 'https://example.test/users?token=FICTIONAL_QUERY_SECRET',

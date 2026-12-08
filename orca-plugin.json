@@ -3,18 +3,22 @@
   "execution": "trusted-worker",
   "id": "http-requests",
   "name": "HTTP Deck",
-  "version": "0.6.4",
-  "description": "Run HTTP requests from .http files and inspect their responses inside Orca.",
+  "version": "0.6.5",
+  "description": "Open a .http file in Orca and click Run to inspect the response. Use workspace environments, run inline tests, and revisit saved requests and responses in History.",
   "repository": "https://github.com/Tyrbok/http-deck",
   "license": "MIT",
   "icon": "editor/http-deck-icon.png",
   "cover": {
-    "path": "images/http-deck-cover.png",
+    "path": "docs/images/http-deck-cover.png",
     "alt": "HTTP Deck beside a simplified HTTP request and response preview on a dark gradient."
   },
   "screenshots": [
     {
-      "path": "images/tests-and-console.png",
+      "path": "docs/images/request.png",
+      "alt": "Request cards beside the Request tab, showing a POST with headers, a JSON body, and masked variable values."
+    },
+    {
+      "path": "docs/images/tests-and-console.png",
       "alt": "HTTP Deck shows a request script, one passing test, and the echoed demo message in Tests & Console."
     }
   ],

@@ -8,6 +8,8 @@ import type { HandlerOutput } from '../src/http/handler-contract'
 import type { GlobalSnapshot } from '../src/http/global-contract'
 import type { HttpResult } from '../src/http/transport'
 import type { ProjectGlobals } from './project-globals'
+import type { HttpRunOutput } from '../src/http/run-contract'
+import { comparisonCandidates } from './history-comparison'
 
 const firstScope: EnvironmentScope = { workspaceId: 'first', rootKey: 'a'.repeat(64) }
 const secondScope: EnvironmentScope = { workspaceId: 'second', rootKey: 'b'.repeat(64) }
@@ -15,7 +17,7 @@ const firstEntry: HistoryEntry = {
   id: '00000000-0000-4000-8000-000000000001', completedAt: 1_800_000_000_000,
   method: 'GET', status: 200, truncated: false
 }
-const secondEntry: HistoryEntry = { ...firstEntry, id: '00000000-0000-4000-8000-000000000002', status: 404 }
+const secondEntry: HistoryEntry = { ...firstEntry, id: '00000000-0000-4000-8000-000000000002', status: 404, completedAt: firstEntry.completedAt + 1 }
 const detail: HistoryDetail = {
   id: firstEntry.id, completedAt: firstEntry.completedAt,
   request: { method: 'GET', url: 'https://example.test/users?token=FICTIONAL_SECRET', headers: [] },
@@ -66,6 +68,7 @@ function historyAdapter(overrides: Partial<WorkspaceHistory> = {}) {
       calls.push(`get:${scope.workspaceId}:${id}`)
       return scope.workspaceId === firstScope.workspaceId && id === detail.id ? detail : null
     },
+    async sameEndpoint() { return [] },
     async saveHandlerOutput(scope, id, output) {
       calls.push(`output:${scope.workspaceId}:${id}`)
       savedOutputs.push({ scope, id, output })
@@ -374,4 +377,330 @@ test('persistent History save warnings remain visible beside the immediate respo
     controller.dispose()
     host.dispose()
   }
+})
+
+const thirdEntry = { ...firstEntry, id: '00000000-0000-4000-8000-000000000003', completedAt: firstEntry.completedAt + 2 }
+const newerEntry = { ...firstEntry, id: '00000000-0000-4000-8000-000000000004', completedAt: firstEntry.completedAt + 3 }
+const unrelatedEntry = { ...firstEntry, id: '00000000-0000-4000-8000-000000000005', completedAt: firstEntry.completedAt + 4 }
+const comparisonDetail = (id: string): HistoryDetail => ({
+  ...detail, id, completedAt: [firstEntry, secondEntry, thirdEntry, newerEntry, unrelatedEntry]
+    .find((entry) => entry.id === id)?.completedAt ?? detail.completedAt,
+  response: {
+    ...detail.response, status: id === secondEntry.id ? 404 : 200,
+    statusText: id === secondEntry.id ? 'Not Found' : 'OK', body: id === secondEntry.id ? 'comparison' : 'baseline',
+    headers: [['X-Fixture', 'not included in comparison']]
+  },
+  handlerOutput: { tests: [], logs: ['not included in comparison'], stopped: false, truncated: false }
+})
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (error: Error) => void
+  const promise = new Promise<T>((accept, fail) => { resolve = accept; reject = fail })
+  return { promise, resolve, reject }
+}
+
+async function comparisonSession(options: {
+  list?: WorkspaceHistory['list']
+  get?: WorkspaceHistory['get']
+  sameEndpoint?: WorkspaceHistory['sameEndpoint']
+  run?: () => Promise<HttpResult | HttpRunOutput>
+} = {}) {
+  const host = mockEditorHost({ text: 'GET https://fixture.test' })
+  const project = projectAdapter()
+  const reads: { scope: EnvironmentScope; id: string; signal: AbortSignal }[] = []
+  const lookups: typeof reads = []
+  let runs = 0
+  const persistent = historyAdapter({
+    list: options.list ?? (async () => [firstEntry, secondEntry, thirdEntry]),
+    async get(scope, id, signal) {
+      reads.push({ scope, id, signal })
+      return options.get ? options.get(scope, id, signal) : comparisonDetail(id)
+    },
+    async sameEndpoint(scope, id, signal) {
+      lookups.push({ scope, id, signal })
+      return options.sameEndpoint ? options.sameEndpoint(scope, id, signal) : []
+    }
+  })
+  const controller = createController(host.orca.document!, async () => {
+    runs++
+    return options.run ? options.run() : result
+  }, () => {}, undefined, undefined, project.project, undefined, undefined, undefined, persistent.history)
+  await host.orca.document!.get()
+  await controller.settled()
+  return {
+    controller, project, reads, lookups, host, get runs() { return runs }, writes: persistent.calls,
+    async open(anchor = thirdEntry) {
+      await controller.selectWorkspaceHistory(anchor.id)
+      return controller.openHistoryComparison()
+    },
+    dispose() { controller.dispose(); host.dispose() }
+  }
+}
+
+test('History anchors the inspected entry and compares the closest earlier endpoint match automatically', async () => {
+  const entries = [unrelatedEntry, newerEntry, thirdEntry, secondEntry, firstEntry]
+  const fixture = await comparisonSession({
+    list: async () => entries,
+    sameEndpoint: async () => [firstEntry.id, newerEntry.id, secondEntry.id]
+  })
+  const { controller, reads, lookups } = fixture
+  try {
+    await controller.openHistoryComparison()
+    assert.equal(controller.state.historyComparison, null)
+    await controller.run()
+    const originalResult = controller.state.result
+    const originalCards = controller.state.responses.slice()
+    await controller.toggleWorkspaceHistory()
+    await controller.openHistoryComparison()
+    assert.equal(controller.state.historyComparison, null)
+    await controller.selectWorkspaceHistory(thirdEntry.id)
+    const originalDetail = controller.state.workspaceHistoryDetail
+    reads.length = 0
+
+    await controller.openHistoryComparison()
+    assert.deepEqual(lookups.map(({ scope, id }) => [scope, id]), [[firstScope, thirdEntry.id]])
+    assert.equal(controller.state.historyComparison?.baselineId, thirdEntry.id)
+    assert.equal(controller.state.historyComparison?.comparisonId, secondEntry.id)
+    assert.deepEqual(comparisonCandidates(entries, controller.state.historyComparison!).map(({ id }) => id),
+      [newerEntry.id, secondEntry.id, firstEntry.id])
+    assert.deepEqual(reads.map(({ scope, id }) => [scope, id]), [[firstScope, thirdEntry.id], [firstScope, secondEntry.id]])
+    assert.deepEqual(controller.state.historyComparison?.result, {
+      baseline: { completedAt: thirdEntry.completedAt, status: 200, statusText: 'OK', durationMs: 1, body: 'baseline', truncated: false },
+      comparison: { completedAt: secondEntry.completedAt, status: 404, statusText: 'Not Found', durationMs: 1, body: 'comparison', truncated: false }
+    })
+    await controller.chooseHistoryComparisonEntry(unrelatedEntry.id)
+    await controller.chooseHistoryComparisonEntry(thirdEntry.id)
+    await controller.chooseHistoryComparisonEntry('unknown')
+    assert.equal(reads.length, 2)
+    await controller.chooseHistoryComparisonEntry(firstEntry.id)
+    assert.equal(controller.state.historyComparison?.comparisonId, firstEntry.id)
+    assert.deepEqual(reads.slice(-2).map(({ id }) => id), [thirdEntry.id, firstEntry.id])
+    controller.closeHistoryComparison()
+    assert.equal(controller.state.historyComparison, null)
+    assert.equal(controller.state.workspaceHistorySelectedId, thirdEntry.id)
+    assert.equal(controller.state.workspaceHistoryDetail, originalDetail)
+    assert.equal(controller.state.result, originalResult)
+    assert.deepEqual(controller.state.responses, originalCards)
+    assert.equal(fixture.runs, 1)
+    assert.deepEqual(fixture.host.edits, [])
+    assert.deepEqual(fixture.writes, [])
+  } finally { fixture.dispose() }
+})
+
+test('Show all lets users choose an unrelated response without silently defaulting to one', async () => {
+  const entries = [unrelatedEntry, newerEntry, thirdEntry, firstEntry]
+  const fixture = await comparisonSession({ list: async () => entries, sameEndpoint: async () => [newerEntry.id] })
+  const { controller, reads } = fixture
+  try {
+    await controller.toggleWorkspaceHistory()
+    await fixture.open()
+    assert.equal(controller.state.historyComparison?.comparisonId, '')
+    assert.equal(reads.length, 1)
+    await controller.setHistoryComparisonShowAll(true)
+    assert.equal(controller.state.historyComparison?.comparisonId, '')
+    assert.deepEqual(comparisonCandidates(entries, controller.state.historyComparison!).map(({ id }) => id),
+      [unrelatedEntry.id, newerEntry.id, firstEntry.id])
+    await controller.chooseHistoryComparisonEntry(unrelatedEntry.id)
+    assert.equal(controller.state.historyComparison?.comparisonId, unrelatedEntry.id)
+    assert.ok(controller.state.historyComparison?.result)
+    await controller.setHistoryComparisonShowAll(false)
+    assert.equal(controller.state.historyComparison?.comparisonId, '')
+    assert.equal(controller.state.historyComparison?.result, null)
+    assert.equal(fixture.runs, 0)
+    assert.deepEqual(fixture.writes, [])
+  } finally { fixture.dispose() }
+})
+
+test('closing a filtered lookup or switching to Show all suppresses late matching results', async () => {
+  for (const action of ['close', 'all', 'workspace'] as const) {
+    const pending = deferred<string[]>()
+    const fixture = await comparisonSession({ sameEndpoint: () => pending.promise })
+    const { controller, lookups, reads } = fixture
+    try {
+      await controller.toggleWorkspaceHistory()
+      await controller.selectWorkspaceHistory(thirdEntry.id)
+      const finding = controller.openHistoryComparison()
+      assert.equal(controller.state.historyComparison?.matching, true)
+      if (action === 'close') controller.closeHistoryComparison()
+      if (action === 'all') await controller.setHistoryComparisonShowAll(true)
+      if (action === 'workspace') { fixture.project.change(secondScope); await controller.settled() }
+      assert.equal(lookups[0].signal.aborted, true)
+      pending.resolve([secondEntry.id])
+      await finding
+      assert.equal(reads.length, 1)
+      if (action === 'all') {
+        assert.equal(controller.state.historyComparison?.showAll, true)
+        assert.equal(controller.state.historyComparison?.comparisonId, '')
+      } else assert.equal(controller.state.historyComparison, null)
+    } finally { fixture.dispose() }
+  }
+})
+
+test('an unavailable endpoint lookup offers Show all but a missing anchor closes the comparison', async () => {
+  let missing = false
+  const fixture = await comparisonSession({
+    async sameEndpoint() {
+      if (missing) return null
+      throw new Error('fixture: do not show internal details')
+    }
+  })
+  const { controller, reads } = fixture
+  try {
+    await controller.toggleWorkspaceHistory()
+    await fixture.open()
+    assert.equal(reads.length, 1)
+    assert.equal(controller.state.historyComparison?.message, 'Could not find runs for this endpoint. Use Show all to choose a response.')
+    await controller.setHistoryComparisonShowAll(true)
+    await controller.chooseHistoryComparisonEntry(secondEntry.id)
+    assert.ok(controller.state.historyComparison?.result)
+    missing = true
+    await controller.setHistoryComparisonShowAll(false)
+    assert.equal(controller.state.historyComparison, null)
+    assert.equal(controller.state.workspaceHistoryDetail, null)
+    assert.equal(controller.state.workspaceHistoryMessage, 'The selected history entry is no longer available. Choose another response.')
+  } finally { fixture.dispose() }
+})
+
+test('History requires two entries and clears an earlier diff when the new target cannot be read', async () => {
+  let entries = [firstEntry]
+  let failId = ''
+  let missing = false
+  const fixture = await comparisonSession({
+    list: async () => entries,
+    async get(_scope, id) {
+      if (id !== failId) return comparisonDetail(id)
+      if (missing) return null
+      throw new Error('inaccessible fixture')
+    }
+  })
+  const { controller } = fixture
+  try {
+    await controller.toggleWorkspaceHistory()
+    await fixture.open(firstEntry)
+    assert.equal(controller.state.historyComparison, null)
+    entries = [thirdEntry, secondEntry, firstEntry]
+    await controller.toggleWorkspaceHistory()
+    await controller.toggleWorkspaceHistory()
+    await fixture.open()
+    await controller.setHistoryComparisonShowAll(true)
+    for (const absent of [true, false]) {
+      failId = ''
+      await controller.chooseHistoryComparisonEntry(firstEntry.id)
+      assert.ok(controller.state.historyComparison?.result)
+      failId = secondEntry.id
+      missing = absent
+      await controller.chooseHistoryComparisonEntry(secondEntry.id)
+      assert.equal(controller.state.historyComparison?.result, null)
+      assert.equal(controller.state.historyComparison?.comparisonId, '')
+      assert.equal(controller.state.historyComparison?.message, absent
+        ? 'That response is no longer available. Choose another response.'
+        : 'Could not load the saved responses. Choose a response to try again.')
+    }
+    assert.equal(fixture.runs, 0)
+    assert.deepEqual(fixture.writes, [])
+  } finally { fixture.dispose() }
+})
+
+test('changing the pair rejects late reads without ending the newer loading state', async () => {
+  const oldRead = deferred<HistoryDetail>()
+  const newRead = deferred<HistoryDetail>()
+  const enteredOld = deferred<void>()
+  const enteredNew = deferred<void>()
+  const fixture = await comparisonSession({
+    async get(_scope, id) {
+      if (id === firstEntry.id) { enteredOld.resolve(); return oldRead.promise }
+      if (id === secondEntry.id) { enteredNew.resolve(); return newRead.promise }
+      return comparisonDetail(id)
+    }
+  })
+  const { controller, reads } = fixture
+  try {
+    await controller.toggleWorkspaceHistory()
+    await fixture.open()
+    await controller.setHistoryComparisonShowAll(true)
+    const old = controller.chooseHistoryComparisonEntry(firstEntry.id)
+    await enteredOld.promise
+    const current = controller.chooseHistoryComparisonEntry(secondEntry.id)
+    await enteredNew.promise
+    assert.equal(reads[2].signal.aborted, true)
+    oldRead.reject(new Error('late fixture error'))
+    await old
+    assert.equal(controller.state.historyComparison?.message, 'Loading saved responses…')
+    assert.equal(controller.state.historyComparison?.comparisonId, secondEntry.id)
+    assert.equal(controller.state.historyComparison?.result, null)
+    newRead.resolve(comparisonDetail(secondEntry.id))
+    await current
+    assert.deepEqual(reads.map(({ id }) => id), [thirdEntry.id, thirdEntry.id, firstEntry.id, thirdEntry.id, secondEntry.id])
+    assert.equal(controller.state.historyComparison?.result?.comparison.body, 'comparison')
+  } finally { fixture.dispose() }
+})
+
+test('closing, clearing, or losing the verified scope discards even a late second response', async () => {
+  for (const action of ['back', 'close', 'clear', 'workspace', 'root', 'dispose'] as const) {
+    const enteredSecond = deferred<void>()
+    const lateSecond = deferred<HistoryDetail>()
+    const fixture = await comparisonSession({
+      async get(_scope, id) {
+        if (id !== secondEntry.id) return comparisonDetail(id)
+        enteredSecond.resolve()
+        return lateSecond.promise
+      }
+    })
+    const { controller, project, reads } = fixture
+    try {
+      await controller.toggleWorkspaceHistory()
+      await fixture.open()
+      await controller.setHistoryComparisonShowAll(true)
+      const comparing = controller.chooseHistoryComparisonEntry(secondEntry.id)
+      await enteredSecond.promise
+      assert.equal(controller.state.historyComparison?.result, null)
+      if (action === 'back') controller.closeHistoryComparison()
+      if (action === 'close') await controller.toggleWorkspaceHistory()
+      if (action === 'clear') await controller.clearWorkspaceHistory()
+      if (action === 'workspace') { project.change(secondScope); await controller.settled() }
+      if (action === 'root') {
+        project.change({ ...firstScope, rootKey: secondScope.rootKey })
+        await controller.reloadEnvironments()
+      }
+      if (action === 'dispose') controller.dispose()
+      assert.equal(reads[2].signal.aborted, true, action)
+      lateSecond.resolve(comparisonDetail(secondEntry.id))
+      await comparing
+      assert.equal(controller.state.historyComparison, null, action)
+      assert.deepEqual(fixture.writes, action === 'clear' ? ['clear:first'] : [])
+      assert.deepEqual(fixture.host.edits, [])
+      assert.equal(fixture.runs, 0)
+    } finally { fixture.dispose() }
+  }
+})
+
+test('a same-scope History refresh after an in-flight run evicts a displayed pair if an entry disappears', async () => {
+  let entries = [firstEntry, secondEntry, thirdEntry]
+  const started = deferred<void>()
+  const pending = deferred<HttpRunOutput>()
+  const fixture = await comparisonSession({
+    list: async () => entries,
+    run: () => { started.resolve(); return pending.promise }
+  })
+  const { controller, reads } = fixture
+  try {
+    const running = controller.run()
+    await started.promise
+    await controller.toggleWorkspaceHistory()
+    await fixture.open()
+    await controller.setHistoryComparisonShowAll(true)
+    await controller.chooseHistoryComparisonEntry(secondEntry.id)
+    assert.ok(controller.state.historyComparison?.result)
+    entries = [firstEntry, thirdEntry]
+    pending.resolve({ result, history: 'saved', historyId: thirdEntry.id })
+    await running
+    assert.deepEqual(controller.state.workspaceHistoryEntries, entries)
+    assert.equal(controller.state.historyComparison?.result, null)
+    assert.equal(controller.state.historyComparison?.comparisonId, '')
+    assert.equal(controller.state.historyComparison?.message, 'That response is no longer available. Choose another response.')
+    assert.equal(reads.length, 3)
+    assert.equal(fixture.runs, 1)
+    assert.deepEqual(fixture.writes, [])
+  } finally { fixture.dispose() }
 })

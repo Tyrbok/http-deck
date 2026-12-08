@@ -18,6 +18,10 @@ import type { ProjectGlobals } from './project-globals'
 import { validGlobalSnapshot, type GlobalSnapshot } from '../src/http/global-contract'
 import { createPreferenceSession, type EnvironmentPreferences, type PreferenceView } from './environment-preference'
 import { environmentName } from '../src/http/environment-preference-contract'
+import {
+  closestEarlierEntry, comparedResponse, comparisonCandidates, entryPresent, newHistoryComparison,
+  type HistoryComparison
+} from './history-comparison'
 
 export type EditorState = {
   ready: boolean
@@ -53,6 +57,7 @@ export type EditorState = {
   workspaceHistoryBusy: boolean
   workspaceHistoryClearing: boolean
   workspaceHistoryMessage: string
+  historyComparison: HistoryComparison | null
   environments: string[]
   environment: string
   environmentBusy: boolean
@@ -95,7 +100,7 @@ export function createController(
     historyReady: !history, historyBusy: false, historyMessage: '', runHistoryMessage: '',
     workspaceHistoryVisible: false, workspaceHistoryEntries: [], workspaceHistorySelectedId: null,
     workspaceHistoryDetail: null, workspaceHistoryReady: !workspaceHistory,
-    workspaceHistoryBusy: false, workspaceHistoryClearing: false, workspaceHistoryMessage: '',
+    workspaceHistoryBusy: false, workspaceHistoryClearing: false, workspaceHistoryMessage: '', historyComparison: null,
     environments: [], environment: '', environmentBusy: false, environmentStatus: 'Finding project environments…',
     environmentOptions: [], environmentRoot: '', environmentDiscovery: null, environmentError: false, environmentPreferenceMessage: '',
     environmentPreferenceBusy: false, environmentPreferenceError: false, workspaceScopeKey: ''
@@ -105,6 +110,7 @@ export function createController(
   let disposed = false
   let workspaceHistoryGeneration = 0
   let workspaceHistoryAbort: AbortController | undefined
+  let comparisonAbort: AbortController | undefined
   let restoration = Promise.resolve()
   let snapshot: ResponseSnapshot | null = null
   // Only associates this editor's volatile preview with its saved result.
@@ -144,15 +150,109 @@ export function createController(
   }
   const sameScope = (left: EnvironmentScope | undefined, right: EnvironmentScope | undefined) =>
     left?.workspaceId === right?.workspaceId && left?.rootKey === right?.rootKey
+  const cancelHistoryComparison = () => {
+    comparisonAbort?.abort()
+    comparisonAbort = undefined
+  }
+  const canCompareHistory = () => !disposed && state.workspaceHistoryVisible &&
+    state.workspaceHistoryReady && !state.workspaceHistoryBusy && !state.workspaceHistoryClearing
+  const closeUnavailableComparison = () => publish({
+    historyComparison: null, workspaceHistorySelectedId: null, workspaceHistoryDetail: null,
+    workspaceHistoryMessage: 'The selected history entry is no longer available. Choose another response.'
+  })
+  const loadHistoryComparison = async (id: string) => {
+    const current = state.historyComparison
+    if (!workspaceHistory || !projectScope || !canCompareHistory() || !current || current.matching ||
+      id === current.comparisonId || (id && !entryPresent(comparisonCandidates(state.workspaceHistoryEntries, current), id))) return
+    cancelHistoryComparison()
+    if (!id) {
+      publish({ historyComparison: { ...current, comparisonId: '', result: null, message: '' } })
+      return
+    }
+
+    const scope = { ...projectScope }
+    const abort = new AbortController()
+    comparisonAbort = abort
+    const loading = { ...current, comparisonId: id, result: null, message: 'Loading saved responses…' }
+    const isCurrent = () => canCompareHistory() && comparisonAbort === abort && !abort.signal.aborted &&
+      sameScope(projectScope, scope) && state.historyComparison?.baselineId === loading.baselineId &&
+      state.historyComparison.comparisonId === id
+    const finish = (result: HistoryComparison['result'], message = '') => {
+      const active = state.historyComparison
+      if (!active) return
+      comparisonAbort = undefined
+      publish({ historyComparison: { ...active, comparisonId: result ? id : '', result, message } })
+    }
+    const read = async (entryId: string) => {
+      const detail = await workspaceHistory.get(scope, entryId, abort.signal)
+      return detail?.id === entryId ? comparedResponse(detail) : null
+    }
+
+    publish({ historyComparison: loading })
+    try {
+      if (!isCurrent()) return
+      // Revalidate both captures without retaining their Request or handler output.
+      const baseline = await read(loading.baselineId)
+      if (!isCurrent()) return
+      if (!baseline) {
+        comparisonAbort = undefined
+        return closeUnavailableComparison()
+      }
+      const comparison = await read(id)
+      if (!isCurrent()) return
+      if (!comparison) return finish(null, 'That response is no longer available. Choose another response.')
+      finish({ baseline, comparison })
+    } catch {
+      if (isCurrent()) finish(null, 'Could not load the saved responses. Choose a response to try again.')
+    }
+  }
+  const findHistoryComparisonMatches = async (preferredId = '', preselect = true) => {
+    const current = state.historyComparison
+    if (!workspaceHistory || !projectScope || !canCompareHistory() || !current) return
+    const anchor = state.workspaceHistoryEntries.find((entry) => entry.id === current.baselineId)
+    if (!anchor) return closeUnavailableComparison()
+    cancelHistoryComparison()
+    const scope = { ...projectScope }
+    const abort = new AbortController()
+    comparisonAbort = abort
+    const matching: HistoryComparison = {
+      ...current, showAll: false, matching: true, sameEndpointIds: [], comparisonId: '', result: null, message: 'Finding saved runs for this endpoint…'
+    }
+    const isCurrent = () => canCompareHistory() && comparisonAbort === abort && !abort.signal.aborted &&
+      sameScope(projectScope, scope) && state.historyComparison === matching
+
+    publish({ historyComparison: matching })
+    try {
+      const ids = await workspaceHistory.sameEndpoint(scope, anchor.id, abort.signal)
+      if (!isCurrent()) return
+      comparisonAbort = undefined
+      if (!ids) return closeUnavailableComparison()
+      const ready: HistoryComparison = {
+        ...matching, matching: false, sameEndpointIds: ids,
+        message: !preferredId && !preselect ? current.message : ''
+      }
+      const candidates = comparisonCandidates(state.workspaceHistoryEntries, ready)
+      const target = candidates.find((entry) => entry.id === preferredId) ??
+        (preselect ? closestEarlierEntry(anchor, candidates) : undefined)
+      publish({ historyComparison: ready })
+      if (target) await loadHistoryComparison(target.id)
+    } catch {
+      if (isCurrent()) {
+        comparisonAbort = undefined
+        publish({ historyComparison: { ...matching, matching: false, message: 'Could not find runs for this endpoint. Use Show all to choose a response.' } })
+      }
+    }
+  }
   const resetWorkspaceHistory = (message = '', ready = !workspaceHistory) => {
     workspaceHistoryGeneration++
     workspaceHistoryAbort?.abort()
     workspaceHistoryAbort = undefined
+    cancelHistoryComparison()
     publish({
       workspaceHistoryEntries: [], workspaceHistorySelectedId: null, workspaceHistoryDetail: null,
       workspaceHistoryReady: ready, workspaceHistoryBusy: false,
       workspaceHistoryClearing: false,
-      workspaceHistoryMessage: workspaceHistory ? message : ''
+      workspaceHistoryMessage: workspaceHistory ? message : '', historyComparison: null
     })
   }
   const refreshWorkspaceHistory = async () => {
@@ -166,28 +266,49 @@ export function createController(
     workspaceHistoryAbort?.abort()
     const abort = new AbortController()
     workspaceHistoryAbort = abort
-    publish({ workspaceHistoryReady: false, workspaceHistoryBusy: true, workspaceHistoryMessage: 'Loading history…' })
+    const preselect = state.historyComparison?.matching ?? false
+    cancelHistoryComparison()
+    publish({
+      workspaceHistoryReady: false, workspaceHistoryBusy: true, workspaceHistoryMessage: 'Loading history…',
+      ...(state.historyComparison ? { historyComparison: { ...state.historyComparison, matching: false, result: null, message: '' } } : {})
+    })
+    let resume: HistoryComparison | null = null
+    let preferredId = ''
     try {
       const entries = await workspaceHistory.list(scope, abort.signal)
       if (disposed || abort.signal.aborted || own !== workspaceHistoryGeneration || !sameScope(projectScope, scope)) return
       const selectedId = state.workspaceHistorySelectedId && entries.some((entry) => entry.id === state.workspaceHistorySelectedId)
         ? state.workspaceHistorySelectedId : null
+      const comparison = state.historyComparison
+      if (comparison && selectedId === comparison.baselineId) {
+        const targetRemoved = comparison.comparisonId && !entryPresent(entries, comparison.comparisonId)
+        preferredId = targetRemoved ? '' : comparison.comparisonId
+        resume = { ...comparison, comparisonId: '', message: targetRemoved ? 'That response is no longer available. Choose another response.' : '' }
+      }
       publish({
         workspaceHistoryEntries: entries, workspaceHistorySelectedId: selectedId,
         workspaceHistoryDetail: selectedId ? state.workspaceHistoryDetail : null,
-        workspaceHistoryReady: true, workspaceHistoryMessage: entries.length ? '' : 'No saved requests yet.'
+        workspaceHistoryReady: true, workspaceHistoryMessage: comparison && !resume
+          ? 'The selected history entry is no longer available. Choose another response.'
+          : entries.length ? '' : 'No saved requests yet.',
+        historyComparison: resume
       })
     } catch {
       if (disposed || abort.signal.aborted || own !== workspaceHistoryGeneration || !sameScope(projectScope, scope)) return
       publish({
         workspaceHistoryEntries: [], workspaceHistorySelectedId: null, workspaceHistoryDetail: null,
-        workspaceHistoryReady: true, workspaceHistoryMessage: 'Could not load history. Check plugin storage approval in Orca.'
+        workspaceHistoryReady: true, workspaceHistoryMessage: 'Could not load history. Check plugin storage approval in Orca.',
+        historyComparison: null
       })
     } finally {
       if (own === workspaceHistoryGeneration && !disposed) {
         workspaceHistoryAbort = undefined
         publish({ workspaceHistoryBusy: false })
       }
+    }
+    if (resume && state.historyComparison === resume) {
+      if (resume.showAll) await loadHistoryComparison(preferredId)
+      else await findHistoryComparisonMatches(preferredId, preselect && !resume.message)
     }
   }
   const invalidate = () => {
@@ -564,7 +685,8 @@ export function createController(
     toggleWorkspaceHistory() {
       if (disposed || !workspaceHistory) return Promise.resolve()
       const visible = !state.workspaceHistoryVisible
-      publish({ workspaceHistoryVisible: visible })
+      if (!visible) cancelHistoryComparison()
+      publish({ workspaceHistoryVisible: visible, historyComparison: null })
       if (visible) {
         return refreshWorkspaceHistory()
       } else {
@@ -576,7 +698,7 @@ export function createController(
       }
     },
     async selectWorkspaceHistory(id: string) {
-      if (disposed || !workspaceHistory || state.workspaceHistoryBusy || state.workspaceHistoryClearing ||
+      if (disposed || !workspaceHistory || state.historyComparison || state.workspaceHistoryBusy || state.workspaceHistoryClearing ||
         !state.workspaceHistoryEntries.some((entry) => entry.id === id)) return
       const scope = projectScope ? { ...projectScope } : undefined
       if (!scope) {
@@ -606,6 +728,28 @@ export function createController(
         }
       }
     },
+    async openHistoryComparison() {
+      const anchor = state.workspaceHistorySelectedId
+      if (!workspaceHistory || !projectScope || !canCompareHistory() || !anchor ||
+        state.workspaceHistoryDetail?.id !== anchor || state.historyComparison || state.workspaceHistoryEntries.length < 2) return
+      publish({ historyComparison: newHistoryComparison(anchor) })
+      await findHistoryComparisonMatches()
+    },
+    closeHistoryComparison() {
+      if (disposed || !state.historyComparison) return
+      cancelHistoryComparison()
+      publish({ historyComparison: null })
+    },
+    chooseHistoryComparisonEntry: loadHistoryComparison,
+    async setHistoryComparisonShowAll(showAll: boolean) {
+      const current = state.historyComparison
+      if (!canCompareHistory() || !current || current.showAll === showAll) return
+      if (!showAll) return findHistoryComparisonMatches(current.comparisonId)
+      if (current.matching) cancelHistoryComparison()
+      publish({ historyComparison: {
+        ...current, showAll: true, matching: false, message: current.comparisonId ? current.message : ''
+      } })
+    },
     async clearWorkspaceHistory() {
       if (disposed || !workspaceHistory || !projectScope || state.running || state.workspaceHistoryBusy ||
         state.workspaceHistoryClearing) return
@@ -614,12 +758,16 @@ export function createController(
       workspaceHistoryAbort?.abort()
       const abort = new AbortController()
       workspaceHistoryAbort = abort
-      publish({ workspaceHistoryClearing: true, workspaceHistoryBusy: true, workspaceHistoryMessage: 'Clearing history…' })
+      cancelHistoryComparison()
+      publish({
+        workspaceHistoryClearing: true, workspaceHistoryBusy: true, workspaceHistoryMessage: 'Clearing history…',
+        historyComparison: null
+      })
       try {
         const result = await workspaceHistory.clear(scope, abort.signal)
         if (disposed || abort.signal.aborted || own !== workspaceHistoryGeneration || !sameScope(projectScope, scope)) return
         publish({
-          workspaceHistoryEntries: [], workspaceHistorySelectedId: null, workspaceHistoryDetail: null,
+          workspaceHistoryEntries: [], workspaceHistorySelectedId: null, workspaceHistoryDetail: null, historyComparison: null,
           workspaceHistoryReady: true, workspaceHistoryMessage: result.cleanupIncomplete
             ? 'History was cleared from the list, but some stored data could not be deleted.'
             : result.cleared ? 'History cleared.' : 'History is already empty.'
@@ -955,7 +1103,7 @@ export function createController(
       environmentGeneration++
       environments = null
       resetGlobalsContext()
-      state = { ...state, requestPreview: null }
+      state = { ...state, requestPreview: null, historyComparison: null }
       previews.clear()
       loaded.clear()
       handlerMessages.clear()
@@ -964,6 +1112,7 @@ export function createController(
       preferences?.dispose()
       workspaceHistoryGeneration++
       workspaceHistoryAbort?.abort()
+      cancelHistoryComparison()
       projectAbort?.abort()
       projectSubscription?.dispose()
       globalsSubscription?.dispose()

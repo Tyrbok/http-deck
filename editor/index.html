@@ -162,6 +162,7 @@
         <div class="section-heading history-heading">
           <h2 id="workspace-history-title">History</h2>
           <span id="workspace-history-count"></span>
+          <button id="open-history-comparison" class="secondary history-compare-action" type="button" aria-controls="history-comparison" hidden>Compare responses</button>
           <button id="clear-history" class="secondary" type="button" disabled>Clear History</button>
           <button id="workspace-history-close" class="secondary history-close" type="button" aria-label="Close History" title="Close History">
             <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
@@ -170,7 +171,7 @@
           </button>
         </div>
         <p id="workspace-history-status" class="history-status" role="status" aria-live="polite"></p>
-        <div class="workspace-history-content">
+        <div id="workspace-history-content" class="workspace-history-content">
           <div id="workspace-history-list" class="workspace-history-list" role="list" aria-label="Saved HTTP requests"></div>
           <div id="workspace-history-detail" class="workspace-history-detail">
             <p id="workspace-history-empty" class="empty-state">Select a history entry to view its request and response.</p>
@@ -233,6 +234,32 @@
             </div>
           </div>
         </div>
+        <section id="history-comparison" class="history-comparison" aria-labelledby="history-comparison-title" hidden>
+          <div class="comparison-heading">
+            <h3 id="history-comparison-title">Compare saved responses</h3>
+            <button id="close-history-comparison" class="secondary history-compare-action" type="button">Back to History</button>
+          </div>
+          <div class="comparison-form">
+            <div class="comparison-anchor">
+              <span>Current response</span>
+              <p id="comparison-baseline"></p>
+            </div>
+            <div class="comparison-picker">
+              <label for="comparison-target">
+                <span>Compare with <span id="history-comparison-scope" class="comparison-scope"></span></span>
+                <select id="comparison-target"></select>
+              </label>
+              <button id="history-comparison-filter" class="secondary history-compare-action" type="button">Show all</button>
+            </div>
+          </div>
+          <fieldset id="history-comparison-format" class="comparison-format" hidden>
+            <legend>Body format</legend>
+            <label><input id="comparison-raw" type="radio" name="comparison-format" checked> Raw</label>
+            <label><input id="comparison-pretty" type="radio" name="comparison-format"> Pretty JSON</label>
+          </fieldset>
+          <p id="history-comparison-notice" class="comparison-notice" role="status"></p>
+          <div id="history-comparison-columns" class="comparison-columns"></div>
+        </section>
       </section>
       <footer>
         <span>Opening this file never sends requests.</span>

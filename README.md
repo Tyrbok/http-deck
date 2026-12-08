@@ -2,7 +2,7 @@
 
 HTTP Deck is an HTTP client for Orca. Run requests from `.http` files and inspect the results without leaving the editor.
 
-![HTTP Deck beside a simplified HTTP request and response preview.](images/http-deck-cover.png)
+![HTTP Deck beside a simplified HTTP request and response preview.](docs/images/http-deck-cover.png)
 
 **HTTP Client** is read-only. Switch to **Source** to edit the file. Opening, saving, or switching views never sends a request: you must click **Run**.
 
@@ -12,11 +12,11 @@ Requires Orca Desktop `1.4.274` or later.
 
 ### Request
 
-![The Request tab shows a POST with headers and a JSON body, with variable values hidden.](images/request.png)
+![The Request tab shows a POST with headers and a JSON body, with variable values hidden.](docs/images/request.png)
 
 ### Tests & Console
 
-![The Tests & Console tab shows a passing test and a demo message in the console.](images/tests-and-console.png)
+![The Tests & Console tab shows a passing test and a demo message in the console.](docs/images/tests-and-console.png)
 
 ## Features
 
