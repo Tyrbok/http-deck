@@ -1,5 +1,5 @@
 import { assert, mockEditorHost, test } from 'orca/testing'
-import { createController } from './controller'
+import { createController, type EditorState } from './controller'
 import type { WorkspaceHistory } from './http-history'
 import type { ProjectEnvironments } from './project-environments'
 import { environmentCollection, type EnvironmentScope } from '../src/http/environments'
@@ -405,6 +405,7 @@ async function comparisonSession(options: {
   get?: WorkspaceHistory['get']
   sameEndpoint?: WorkspaceHistory['sameEndpoint']
   run?: () => Promise<HttpResult | HttpRunOutput>
+  render?: (state: EditorState) => void
 } = {}) {
   const host = mockEditorHost({ text: 'GET https://fixture.test' })
   const project = projectAdapter()
@@ -425,7 +426,7 @@ async function comparisonSession(options: {
   const controller = createController(host.orca.document!, async () => {
     runs++
     return options.run ? options.run() : result
-  }, () => {}, undefined, undefined, project.project, undefined, undefined, undefined, persistent.history)
+  }, options.render ?? (() => {}), undefined, undefined, project.project, undefined, undefined, undefined, persistent.history)
   await host.orca.document!.get()
   await controller.settled()
   return {
@@ -701,6 +702,49 @@ test('a same-scope History refresh after an in-flight run evicts a displayed pai
     assert.equal(controller.state.historyComparison?.message, 'That response is no longer available. Choose another response.')
     assert.equal(reads.length, 3)
     assert.equal(fixture.runs, 1)
+    assert.deepEqual(fixture.writes, [])
+  } finally { fixture.dispose() }
+})
+
+test('a same-scope History refresh restarts a pending endpoint lookup and ignores its late matches', async () => {
+  const runStarted = deferred<void>()
+  const pendingRun = deferred<HttpRunOutput>()
+  const lookupStarted = deferred<void>()
+  const oldMatches = deferred<string[]>()
+  const refreshed = deferred<void>()
+  let lookupCount = 0
+  const fixture = await comparisonSession({
+    run: () => { runStarted.resolve(); return pendingRun.promise },
+    render: (state) => { if (state.historyComparison?.result) refreshed.resolve() },
+    sameEndpoint: () => {
+      if (++lookupCount > 1) return Promise.resolve([secondEntry.id])
+      lookupStarted.resolve()
+      return oldMatches.promise
+    }
+  })
+  const { controller, lookups, reads } = fixture
+  try {
+    const running = controller.run()
+    await runStarted.promise
+    await controller.toggleWorkspaceHistory()
+    const opening = fixture.open()
+    await lookupStarted.promise
+    assert.equal(controller.state.historyComparison?.matching, true)
+
+    pendingRun.resolve({ result, history: 'saved', historyId: thirdEntry.id })
+    await running
+    await refreshed.promise
+    assert.deepEqual(lookups.map(({ scope, id }) => [scope, id]), [[firstScope, thirdEntry.id], [firstScope, thirdEntry.id]])
+    assert.equal(lookups[0].signal.aborted, true)
+    assert.equal(controller.state.historyComparison?.comparisonId, secondEntry.id)
+    assert.ok(controller.state.historyComparison?.result)
+
+    oldMatches.resolve([firstEntry.id])
+    await opening
+    assert.equal(controller.state.historyComparison?.comparisonId, secondEntry.id)
+    assert.deepEqual(reads.map(({ id }) => id), [thirdEntry.id, thirdEntry.id, secondEntry.id])
+    assert.equal(fixture.runs, 1)
+    assert.deepEqual(fixture.host.edits, [])
     assert.deepEqual(fixture.writes, [])
   } finally { fixture.dispose() }
 })
