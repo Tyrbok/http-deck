@@ -1,12 +1,45 @@
 import { assert, test } from 'orca/testing'
 import type { EnvironmentOption } from '../src/http/environments'
-import { EnvironmentSelectorModel, filterEnvironmentOptions } from './environment-selector'
+import { environmentKeyAction, EnvironmentSelectorModel, filterEnvironmentOptions } from './environment-selector'
 
 const options: EnvironmentOption[] = [
   { id: 'file:development', name: 'Development', group: 'For File', directory: '.' },
   { id: 'file:staging', name: 'Staging North', group: 'For File', directory: 'service' },
   { id: 'file:production', name: 'Production', group: 'From Whole Project', directory: '.' }
 ]
+
+function key(name: string) {
+  return {
+    key: name, defaultPrevented: false, isComposing: false, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false
+  }
+}
+
+test('printable keys start or refine filtering from picker controls without hijacking button activation', () => {
+  assert.equal(environmentKeyAction(key('s'), false, false), 'type')
+  assert.equal(environmentKeyAction({ ...key('T'), shiftKey: true }, false, true), 'type')
+  assert.equal(environmentKeyAction(key('á'), false, false), 'type')
+  assert.equal(environmentKeyAction(key('a'), true, true), undefined)
+  assert.equal(environmentKeyAction(key(' '), false, false), undefined)
+  assert.equal(environmentKeyAction(key('Enter'), false, true), undefined)
+  assert.equal(environmentKeyAction(key('Tab'), false, true), undefined)
+})
+
+test('picker keyboard navigation leaves native editing, composition and shortcuts alone', () => {
+  assert.equal(environmentKeyAction(key('ArrowDown'), true, true), 'next')
+  assert.equal(environmentKeyAction(key('ArrowUp'), false, true), 'previous')
+  assert.equal(environmentKeyAction(key('Enter'), true, true), 'confirm')
+  assert.equal(environmentKeyAction(key('Escape'), false, false), 'close')
+  assert.equal(environmentKeyAction(key('Backspace'), false, true), 'erase')
+  assert.equal(environmentKeyAction(key('Backspace'), true, true), undefined)
+  assert.equal(environmentKeyAction(key('Backspace'), false, false), undefined)
+  assert.equal(environmentKeyAction({ ...key('ArrowUp'), shiftKey: true }, true, true), undefined)
+  assert.equal(environmentKeyAction({ ...key('Enter'), isComposing: true }, true, true), undefined)
+  assert.equal(environmentKeyAction({ ...key('Escape'), isComposing: true }, true, true), undefined)
+  assert.equal(environmentKeyAction({ ...key('f'), ctrlKey: true }, false, false), undefined)
+  assert.equal(environmentKeyAction({ ...key('c'), metaKey: true }, false, false), undefined)
+  assert.equal(environmentKeyAction({ ...key('a'), altKey: true }, false, false), undefined)
+  assert.equal(environmentKeyAction({ ...key('z'), defaultPrevented: true }, false, false), undefined)
+})
 
 test('environment search trims outer spaces and matches names without case sensitivity', () => {
   assert.deepEqual(filterEnvironmentOptions(options, '  nOrTh  ').map(({ id }) => [id]), [['file:staging']])
@@ -124,4 +157,31 @@ test('selector offers No environment and closes/reset state when its context cha
   assert.equal(selector.moveActive(-1), 'file:staging')
   assert.equal(selector.moveActive(-1), 'file:development')
   assert.equal(selector.moveActive(-1), '')
+})
+
+test('a missing saved choice can be filtered down to the last of 500 environments', () => {
+  const manyOptions: EnvironmentOption[] = Array.from({ length: 500 }, (_, index) => {
+    const number = String(index + 1).padStart(3, '0')
+    return { id: `file:team-${number}`, name: `Team ${number}`, group: 'For File', directory: '.' }
+  })
+  const selector = new EnvironmentSelectorModel()
+  selector.sync(manyOptions, 'file:unavailable', false)
+  selector.open()
+  assert.equal(selector.activeOptionId, null)
+  assert.equal(selector.confirm(), null)
+
+  let query = ''
+  for (const character of 'M 500') {
+    query += character
+    selector.setQuery(query)
+  }
+  assert.deepEqual(selector.visibleOptionIds(), ['file:team-500'])
+  assert.equal(selector.confirm(), 'file:team-500')
+  selector.setQuery('missing')
+  assert.equal(selector.confirm(), null)
+  selector.close()
+  selector.open()
+  assert.equal(selector.query, '')
+  assert.equal(selector.visibleOptionIds().length, 501)
+  assert.equal(selector.confirm(), null)
 })

@@ -11,7 +11,7 @@ import { environmentDetails } from './environment-details'
 import { createEnvironmentPreferences } from './environment-preference'
 import { createWorkspaceHistory } from './http-history'
 import { environmentName } from '../src/http/environment-preference-contract'
-import { EnvironmentSelectorModel } from './environment-selector'
+import { environmentKeyAction, EnvironmentSelectorModel } from './environment-selector'
 import { requestTokens } from './request-highlight'
 import {
   historyBodyAvailable, historyBodyTokens, historyHandlerDetail, historyHeaderTokens, historyStatusTone,
@@ -71,6 +71,7 @@ const environmentPicker = element<HTMLDivElement>('environment-picker')
 const environmentTrigger = element<HTMLButtonElement>('environment-trigger')
 const environmentValue = element<HTMLSpanElement>('environment-value')
 const environmentDropdown = element<HTMLDivElement>('environment-dropdown')
+const environmentSearchStart = element<HTMLButtonElement>('environment-search-start')
 const environmentSearchRow = element<HTMLDivElement>('environment-search-row')
 const environmentSearch = element<HTMLInputElement>('environment-search')
 const environmentSearchClear = element<HTMLButtonElement>('environment-search-clear')
@@ -216,13 +217,7 @@ function renderEnvironmentOptions(state: EditorState) {
     check.textContent = '✓'
     button.append(label, check)
     button.addEventListener('pointermove', () => {
-      if (environmentSelector.setActive(id)) {
-        activeEnvironmentButton(id)
-        renderedEnvironmentState = JSON.stringify([
-          environmentSelector.isOpen, environmentSelector.query, environmentSelector.activeOptionId,
-          state.environmentBusy || state.environmentPreferenceBusy, state.environment
-        ])
-      }
+      if (environmentSelector.setActive(id)) activeEnvironmentButton(id)
     })
     button.addEventListener('click', () => {
       chooseEnvironment(id)
@@ -247,9 +242,14 @@ function renderEnvironmentSelector(state: EditorState, details = environmentDeta
   const wasOpen = environmentSelector.isOpen
   const contextChanged = environmentSelector.sync(state.environmentOptions, state.environment, disabled, busy)
   if (contextChanged) environmentSearchVisible = false
+  const focused = document.activeElement
+  if (busy && environmentSelector.isOpen && focused?.hasAttribute('data-environment-id') && environmentPicker.contains(focused)) {
+    environmentTrigger.focus()
+  }
   environmentTrigger.disabled = disabled
   environmentTrigger.setAttribute('aria-expanded', String(environmentSelector.isOpen))
   environmentDropdown.hidden = !environmentSelector.isOpen
+  environmentSearchStart.hidden = environmentSearchVisible
   environmentSearchRow.hidden = !environmentSearchVisible
   environmentSearchClear.hidden = !environmentSelector.query
   environmentDropdown.dataset.filtering = String(Boolean(environmentSelector.query))
@@ -267,9 +267,7 @@ function renderEnvironmentSelector(state: EditorState, details = environmentDeta
     ? `Unavailable: ${environmentName(state.environment)}. This saved workspace choice is not in the current environment collection.`
     : ''
 
-  const selectorState = JSON.stringify([
-    environmentSelector.isOpen, environmentSelector.query, environmentSelector.activeOptionId, busy, state.environment
-  ])
+  const selectorState = JSON.stringify([busy, state.environment])
   if (contextChanged || state.environmentOptions !== renderedEnvironmentOptions ||
     environmentSelector.query !== renderedEnvironmentQuery || selectorState !== renderedEnvironmentState) {
     renderedEnvironmentOptions = state.environmentOptions
@@ -278,10 +276,6 @@ function renderEnvironmentSelector(state: EditorState, details = environmentDeta
     if (environmentSearch.value !== environmentSelector.query) environmentSearch.value = environmentSelector.query
     renderEnvironmentOptions(state)
   } else {
-    environmentNoEnvironment.setAttribute('aria-pressed', String(state.environment === ''))
-    for (const button of environmentOptionsList.querySelectorAll<HTMLButtonElement>('[data-environment-id]')) {
-      button.setAttribute('aria-pressed', String(button.dataset.environmentId === state.environment))
-    }
     activeEnvironmentButton(environmentSelector.activeOptionId)
   }
   if (contextChanged && wasOpen) {
@@ -294,9 +288,8 @@ function chooseEnvironment(id: string) {
   const state = controller?.state
   if (!state || !state.ready || state.historyBusy || state.environmentBusy || state.environmentPreferenceBusy ||
     id !== '' && !state.environmentOptions.some((option) => option.id === id)) return
-  environmentSelector.close()
-  renderEnvironmentSelector(state)
-  environmentTrigger.focus()
+  closeEnvironmentDropdown()
+  focusEnvironmentTrigger()
   controller?.setEnvironment(id)
 }
 
@@ -762,32 +755,22 @@ function focusEnvironmentTrigger() {
   if (!environmentTrigger.disabled) environmentTrigger.focus()
 }
 
-function setEnvironmentQuery(query: string, keepEmptySearchVisible = false) {
-  environmentSearch.value = query
+function setEnvironmentQuery(query: string) {
   environmentSelector.setQuery(query)
-  environmentSearchVisible = Boolean(query) || keepEmptySearchVisible
   if (controller) renderEnvironmentSelector(controller.state)
-  if (query || keepEmptySearchVisible) {
-    environmentSearch.focus()
-    activeEnvironmentButton(environmentSelector.activeOptionId)
-  } else if (environmentSelector.activeOptionId !== null) {
-    activeEnvironmentButton(environmentSelector.activeOptionId, true)
-  } else if (!environmentInfo.disabled) {
-    environmentInfo.focus()
-  }
+}
+
+function focusEnvironmentSearch(query: string) {
+  environmentSearchVisible = true
+  environmentSearchRow.hidden = false
+  environmentSearch.value = query
+  // Move focus before filtering can remove the currently focused option.
+  environmentSearch.focus()
+  setEnvironmentQuery(query)
 }
 
 environmentNoEnvironment.addEventListener('pointermove', () => {
-  if (environmentSelector.setActive('')) {
-    activeEnvironmentButton('')
-    if (controller) {
-      const state = controller.state
-      renderedEnvironmentState = JSON.stringify([
-        environmentSelector.isOpen, environmentSelector.query, environmentSelector.activeOptionId,
-        state.environmentBusy || state.environmentPreferenceBusy, state.environment
-      ])
-    }
-  }
+  if (environmentSelector.setActive('')) activeEnvironmentButton('')
 })
 environmentNoEnvironment.addEventListener('click', () => chooseEnvironment(''))
 environmentInfo.addEventListener('click', () => {
@@ -814,52 +797,49 @@ environmentTrigger.addEventListener('click', () => {
 environmentSearch.addEventListener('input', () => {
   setEnvironmentQuery(environmentSearch.value)
 })
+environmentSearchStart.addEventListener('click', () => {
+  focusEnvironmentSearch('')
+})
 environmentSearchClear.addEventListener('click', () => {
-  setEnvironmentQuery('', true)
+  focusEnvironmentSearch('')
 })
-environmentSearch.addEventListener('keydown', (event) => {
-  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-    event.preventDefault()
-    const active = environmentSelector.moveActive(event.key === 'ArrowDown' ? 1 : -1)
-    if (controller) renderEnvironmentSelector(controller.state)
-    if (active !== null) activeEnvironmentButton(active, true)
-  } else if (event.key === 'Enter' && !event.isComposing) {
-    const selected = environmentSelector.confirm()
-    if (selected !== null) {
-      event.preventDefault()
-      chooseEnvironment(selected)
+environmentPicker.addEventListener('keydown', (event) => {
+  if (!environmentSelector.isOpen) return
+  const action = environmentKeyAction(event, event.target === environmentSearch, environmentSearchVisible)
+  if (!action) return
+  event.preventDefault()
+  switch (action) {
+    case 'close':
+      closeEnvironmentDropdown()
+      focusEnvironmentTrigger()
+      break
+    case 'confirm': {
+      const selected = environmentSelector.confirm()
+      if (selected !== null) chooseEnvironment(selected)
+      break
     }
-  }
-})
-environmentDropdown.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') {
-    event.preventDefault()
-    closeEnvironmentDropdown()
-    focusEnvironmentTrigger()
-    return
-  }
-  if (!(event.target instanceof HTMLButtonElement) || !event.target.hasAttribute('data-environment-id')) return
-  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-    event.preventDefault()
-    const active = environmentSelector.moveActive(event.key === 'ArrowDown' ? 1 : -1)
-    if (active !== null) activeEnvironmentButton(active, true)
-  } else if (event.key.length === 1 && event.key.trim() && !event.ctrlKey && !event.altKey && !event.metaKey && !event.isComposing) {
-    event.preventDefault()
-    setEnvironmentQuery(environmentSelector.query + event.key)
+    case 'next':
+    case 'previous': {
+      const active = environmentSelector.moveActive(action === 'next' ? 1 : -1)
+      if (active !== null) activeEnvironmentButton(active, true)
+      break
+    }
+    case 'type':
+      focusEnvironmentSearch(environmentSelector.query + event.key)
+      break
+    case 'erase':
+      focusEnvironmentSearch([...environmentSelector.query].slice(0, -1).join(''))
+      break
   }
 })
 environmentPicker.addEventListener('focusout', (event) => {
   if (event.relatedTarget instanceof Node && environmentPicker.contains(event.relatedTarget)) return
   if (!environmentSelector.isOpen) return
-  environmentSelector.close()
-  environmentSearchVisible = false
-  if (controller) renderEnvironmentSelector(controller.state)
+  closeEnvironmentDropdown()
 })
 document.addEventListener('pointerdown', (event) => {
   if (!environmentSelector.isOpen || environmentPicker.contains(event.target as Node)) return
-  environmentSelector.close()
-  environmentSearchVisible = false
-  if (controller) renderEnvironmentSelector(controller.state)
+  closeEnvironmentDropdown()
 })
 environmentDialog.addEventListener('click', (event) => {
   if (event.target !== environmentDialog) return

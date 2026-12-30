@@ -175,6 +175,11 @@ test('keeps request-line versions separate from URL spaces and diagnoses unsuppo
   assert.ok(parseRequests('GET https://example.test/a path HTTP/2')[0].error?.includes('request-line versions'))
 })
 
+test('unsupported method diagnostics never echo a resolved variable', () => {
+  const [block] = parseRequests('{{method}} https://example.test/', { method: 'FICTIONALMETHODSECRET' })
+  assert.equal(block.error, 'Unsupported HTTP method.')
+})
+
 test('preserves body whitespace, CRLF line endings and repeated headers', () => {
   const request = parseRequest(
     'POST https://example.com/items HTTP/1.1\r\nX-Tag: first\r\nX-Tag: second\r\n\r\n  {"a": 1}\r\n'

@@ -60,6 +60,7 @@ GET https://example.com
 With the directive, HTTP Deck searches the declared directory and each parent up to the root. It does not leave the project or search sibling directories. For each environment it uses the nearest public and nearest private definitions, which may come from different directories. Private values take precedence. It does not merge all public definitions recursively or read the `.http` file from disk to establish its identity.
 
 - Choose an environment under **Run with**. The choice is **shared by all `.http` editors in the workspace**, with or without a directive. **No environment** clears the shared preference and still allows file and session variables.
+- With **Run with** open, start typing to filter by name, or click **Type to filter** to open the search field. Use the up and down arrows to browse matches, Enter to confirm, and Escape to close without changing the selection.
 - **Reload** reads the JSON files again without sending requests, running scripts, or clearing session variables.
 - Substitution precedence: run-local variables (pre-request script only) > file (`@name = value`) > private environment > public environment > response globals.
 - File declarations belong in the preamble. Environment JSON supports strings, numbers, and booleans.

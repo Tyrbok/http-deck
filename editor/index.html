@@ -20,8 +20,9 @@
               <span class="environment-chevron" aria-hidden="true"></span>
             </button>
             <div id="environment-dropdown" class="environment-dropdown" role="dialog" aria-label="Select environment. Type to filter." hidden>
+              <button id="environment-search-start" class="secondary environment-search-start" type="button">Type to filter</button>
               <div id="environment-search-row" class="environment-search-row" hidden>
-                <input id="environment-search" class="environment-search" type="search" role="searchbox" aria-label="Filter environments" aria-controls="environment-no-environment environment-options environment-empty environment-no-matches" autocomplete="off" spellcheck="false">
+                <input id="environment-search" class="environment-search" type="search" role="searchbox" aria-label="Filter environments" aria-controls="environment-no-environment environment-options environment-empty environment-no-matches" placeholder="Filter environments…" autocomplete="off" spellcheck="false">
                 <button id="environment-search-clear" class="environment-search-clear" type="button" aria-label="Clear filter" title="Clear filter" hidden>×</button>
               </div>
               <p id="environment-unavailable" class="environment-unavailable" role="status" hidden></p>

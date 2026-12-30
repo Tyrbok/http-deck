@@ -206,7 +206,7 @@ export function parseRequest(source: string, options: { allowVariableReferences?
   }
   const [, method, rawUrl, version] = match
   if (!methods.has(method)) {
-    throw new Error(`Unsupported HTTP method: ${method}.`)
+    throw new Error('Unsupported HTTP method.')
   }
   if (version && !/^HTTP\/1\.[01]$/.test(version)) {
     throw new Error('Only HTTP/1.0 and HTTP/1.1 request-line versions are supported.')

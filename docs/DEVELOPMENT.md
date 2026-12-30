@@ -22,6 +22,8 @@ Setup installs from the lockfile only under `.orca/quickjs-packaging`, with a lo
 
 The packager generates `vendor/quickjs-worker.cjs`, copies `quickjs.wasm`, and preserves the engine and bindings’ MIT notices. Keep `package-lock.json` with the source and include the generated files in the distribution only. Never commit `node_modules/`. Review pinned dependency updates and rerun the isolation tests. The upstream bindings project notes that it has not been audited. Isolation does not replace dependency review.
 
+Enforced by: repository check · keep installed `node_modules/` out of Git (private source checkout).
+
 ## Local workflow
 
 From the repository root:
@@ -88,6 +90,8 @@ The manifest declares `trusted-worker`: the worker runs Node with the user’s a
 Local checks do not replace manual verification in Orca.
 
 Use Orca’s public `orca.storage` API (`storage:own`) for plugin-owned persistent state, not arbitrary repository files. This project uses `.orca/` for types, tools, caches, check logs, and fictional fixtures. Keep it ignored by Git and do not store credentials there. Orca documents `storage:own`, but does not publish quotas or guarantee encryption. The plugin enforces its own limits and keeps the immediate response available if storage rejects a capture.
+
+Enforced by: repository check · keep `.orca/` out of Git (private source checkout).
 
 The environment preference stores only the option ID for the verified workspace and root. Globals stay in the worker session and are not written to storage.
 

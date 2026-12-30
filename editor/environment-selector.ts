@@ -3,6 +3,23 @@ import type { EnvironmentOption } from '../src/http/environments'
 const NO_ENVIRONMENT_ID = ''
 const NO_ENVIRONMENT_NAME = 'No environment'
 
+type EnvironmentKeyEvent = Pick<KeyboardEvent,
+  'key' | 'defaultPrevented' | 'isComposing' | 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>
+
+export function environmentKeyAction(event: EnvironmentKeyEvent, editing: boolean, searchVisible: boolean) {
+  if (event.defaultPrevented || event.isComposing) return
+  if (event.key === 'Escape') return 'close'
+  if (event.altKey || event.ctrlKey || event.metaKey) return
+
+  if (!event.shiftKey && event.key === 'ArrowDown') return 'next'
+  if (!event.shiftKey && event.key === 'ArrowUp') return 'previous'
+  if (editing) return event.key === 'Enter' ? 'confirm' : undefined
+
+  if (searchVisible && event.key === 'Backspace') return 'erase'
+  // Space must still activate the focused button. Inside the search it is ordinary text.
+  if (event.key.trim() && [...event.key].length === 1) return 'type'
+}
+
 export function filterEnvironmentOptions(
   options: readonly EnvironmentOption[],
   query: string
